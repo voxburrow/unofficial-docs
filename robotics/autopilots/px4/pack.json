@@ -1268,7 +1268,7 @@
    "part": "Knowing where you are",
    "title": "The Kalman filter",
    "url": "https://docs.px4.io/main/en/advanced_config/tuning_the_ecl_ekf",
-   "hash": "47db244e516c9b7b",
+   "hash": "a3831fd58e1eaaeb",
    "chapters": [
     {
      "question": "Why is no single sensor enough?",
@@ -1300,7 +1300,7 @@
       "Two settings decide the gain. Process noise says how quickly the filter loses trust in its own prediction. Observation noise says how little a sensor is trusted.",
       "If a sensor's noise is set higher, its gain falls, and it has less influence on the estimate.",
       "If the process noise is set lower, the gain falls too, because the filter stays surer of its prediction. Each measurement moves the estimate less.",
-      "Push this too far one way and the gain comes close to one. The estimate chases every sample, including its noise.",
+      "If the filter trusts its prediction far too little, the gain comes close to one. The estimate chases every sample, including its noise.",
       "Push it too far the other way and the gain comes close to zero. The estimate is calm, but it reacts too little to corrections that are right.",
       "There is no setting that gives both. A smoother estimate is also a slower one.",
       "So the honest way to tune is to give each sensor the noise it really has, and not to use the numbers as volume knobs."
