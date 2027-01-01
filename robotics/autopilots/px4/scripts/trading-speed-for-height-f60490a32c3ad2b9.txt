@@ -1,0 +1,43 @@
+A small aeroplane flies level, and you ask it to climb twenty metres without losing speed. It has a throttle, and it can raise or lower its nose. Which of the two should it use?
+
+It seems natural to let the throttle control the speed, and the nose control the height.
+
+But raise the nose, and the plane climbs and also gets slower.
+
+And add throttle, and the plane gets faster, and also climbs, because faster air over the wing gives more lift.
+
+So there are two controls, and each of them changes both things.
+
+Now imagine two separate controllers, one for height and one for speed. They would disturb each other. One raises the nose to climb, and the plane slows down. The other adds throttle to get the speed back, and the plane climbs too far. Now the first one lowers the nose, and it starts again.
+
+The trouble is not the plane. The trouble is that height and speed are the wrong two things to control. So what are the right ones?
+
+Think of energy. Height is stored energy: a plane that is high can dive and get fast. Speed is energy as well: a plane that is fast can pull up and get high. Added together, they are the total energy.
+
+To get a feeling for the exchange, here is an example that leaves out drag, the resistance of the air. Slowing down from 20 to 15 metres per second pays for about nine metres of height.
+
+What can change the total? The throttle can. More thrust than drag makes it grow, and less thrust than drag lets it shrink.
+
+Raising or lowering the nose hardly changes the total. It moves energy from one store to the other. Nose up turns speed into height, and nose down turns height into speed.
+
+So PX4 gives each control one job. The throttle looks after the total, and the nose looks after the balance between height and speed. This method is called total energy control.
+
+Say the plane is too low and too fast. The total may be just right, so the nose goes up, and the throttle can stay where it is. But if the plane is too low and too slow, energy is missing, and the throttle has to go up.
+
+All of this relies on the nose going where it is told. Poor control of height and speed often comes from poor control of the pitch angle, the angle of the nose. So that has to be tuned first.
+
+As long as the engine can deliver, the plane can have both the height and the speed you want. But energy can run short. And then something has to come second.
+
+A setting decides how the nose weighs speed errors against height errors. By default, both count the same.
+
+At one end of that setting, the nose only cares about height. PX4 also does this when there is no airspeed sensor, because then it has no measured speed to care about.
+
+At the other end, it only cares about speed. That is for gliders. They have no engine, so the only way to gain speed is to lower the nose, and pay with height.
+
+With an engine, the nose pays with height only up to the normal cruising speed. Going faster than that is the job of the throttle.
+
+So if you ask for more speed than full throttle can give, the plane does not dive to reach it. It holds its height, and stays slower than you asked.
+
+Being too slow is different, because a wing that is too slow stops carrying the plane. Then PX4 shifts the weight toward speed by itself. The nose goes down, and height is spent to get the speed back.
+
+Keep this picture. The plane has one account of energy, held in two currencies, height and speed. The throttle pays in and takes out. The nose only exchanges one for the other.

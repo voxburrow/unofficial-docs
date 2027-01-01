@@ -1,0 +1,51 @@
+A drone with six rotors is on its way home, and with a short crack, one propeller is gone. The motor still spins, but it no longer carries anything. Nobody tells the autopilot. How can it find out?
+
+It looks at the electric current. Each motor has its own electronic speed controller, and a good one reports how much current the motor draws. PX4 knows what it told the motor to do, so it can calculate how much current that should take.
+
+A motor that has lost its propeller has almost nothing to push against, so it draws less current than expected.
+
+Even in a healthy motor, though, the two never match exactly. So PX4 smooths the difference, and it only counts as a failure when it stays outside a band for some time.
+
+How wide should that band be? Current cannot fall below zero. If a motor should draw eight amperes in hover, a dead one can miss by eight at most.
+
+In the other direction, there is no such ceiling. When the throttle goes up quickly, a healthy motor draws much more than expected for a moment.
+
+One band for both directions would have to be wider than those harmless peaks. It could end up wider than eight amperes, and a dead motor would never be noticed. So PX4 uses two bands, one for too little current, and one for too much.
+
+All this takes time: about a second in practice, for a complete loss. And it is switched off by default, because the limits have to be measured for each vehicle.
+
+Say it worked, and PX4 knows which motor is gone. What it can do now depends on how many are left.
+
+Every propeller drags on the air, and that twists the vehicle the other way. So half of the propellers turn one way and half the other, and the twists cancel.
+
+If a vehicle with four rotors loses one, the twists no longer cancel, and it has no rotor to spare to fix that. It cannot hold its heading, and begins to spin. What remains is to land, or to end the flight.
+
+Six rotors are more than the minimum. If PX4 is set up for it, it takes the dead motor out of its calculation, and spreads the work over the others.
+
+The flight controllers do not have to know. They still ask for a turn, or for thrust. Only the last stage, which shares this out to the motors, works with a different vehicle now.
+
+One more motor matters: the one opposite the dead one. Its twist used to cancel the twist of the dead motor, and now nothing holds against it.
+
+The simple answer is to stop that one too. The remaining four are symmetric again. But a third of the thrust is gone, and the heading can still drift.
+
+The other answer is to let it turn backwards when needed. Then it twists the vehicle the other way, and the heading can be held. But any motor can be the one that fails, so all six must be able to run in reverse.
+
+Either way, the vehicle has less power in reserve. So fly gently, and land soon.
+
+There is still a trap in this, and it comes from the success itself. What does a motor look like after it has been switched off?
+
+PX4 has told it to do nothing, and it draws nothing. Expected and measured current match again. The dead motor looks perfectly healthy.
+
+If PX4 believed that, it would use the motor again, and the vehicle would lose its balance again. Then it would detect the failure once more, and so on.
+
+So the verdict stays until the vehicle is disarmed, after the flight, when the motors are switched off for good.
+
+That has a price. After a false alarm, a healthy motor stays marked as failed for the rest of the flight.
+
+This is why the limits must fit the vehicle. Limits copied from another one either raise false alarms, or miss real failures.
+
+A speed controller that goes silent is treated differently. If its reports come back, the motor is used again, because this time there is real news.
+
+And one kind of failure stays invisible: a propeller that slips on its shaft. The motor draws the expected current, but makes no thrust.
+
+So the thing to remember is how indirect all of this is. PX4 never sees a broken propeller. It sees a current that does not fit, and it has to decide, within about a second, whether to believe it.

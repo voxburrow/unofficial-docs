@@ -1,0 +1,51 @@
+A drone hovers in front of you, and a gust pushes it one metre to the left. A moment later it is back in its place. That looks simple, but between noticing the error and changing the speed of the motors, several controllers had to work together. Why more than one?
+
+Because a multicopter cannot push itself sideways. Its propellers only push along its own upward direction. To move to the right, it has to tilt to the right first.
+
+So the wish to be somewhere else is translated step by step: from position to speed, from speed to acceleration, from acceleration to tilt, from tilt to turning, and from turning to the motors. Such a chain of controllers is called a cascade.
+
+The outermost controller is simple. The farther the vehicle is from its target, the more speed it asks for.
+
+The next one compares that speed with the real speed, and asks for an acceleration. The acceleration is then turned into a tilt and an amount of thrust.
+
+Then comes the attitude controller. Attitude is the word for how the vehicle is tilted and turned. This controller compares the wanted tilt with the real one, and asks for a turning speed. The innermost controller, the rate controller, makes the vehicle turn at that speed.
+
+Each of them trusts that the one inside it does its job promptly. So the inner controllers must be faster than the outer ones.
+
+That is why a multicopter is tuned from the inside out. If the rate controller is bad, it shows in every flight mode, even as twitches while the vehicle should hold still.
+
+The pilot can enter this chain at different places. In acro mode, the sticks ask for a turning speed. In stabilized mode, they ask for a tilt. The controllers farther out are simply left out.
+
+So everything rests on the innermost one, the rate controller. It has three parts, and each of them does something the other two cannot.
+
+The first part is proportional, and is called P. It pushes against the error, and twice the error gives twice the push. It makes the response quick, so it should be as high as possible without causing oscillations.
+
+Why not higher? The vehicle needs a moment to react. If the push is too strong, the vehicle has gone too far by the time the correction ends, and the next push goes the other way. You see fast oscillations.
+
+The second part is the derivative, called D. It looks at how quickly the turning speed changes, and brakes it. That prevents overshooting.
+
+But quick changes are also what noise looks like. So D makes noise larger, and too much of it makes the motors twitchy and hot.
+
+P and D together still leave one thing undone. Say the battery sits off centre. It then takes a constant push to stay level, and P only pushes while there is an error. So a small error would remain.
+
+That is the job of the third part, the integral, or I. It remembers. As long as an error remains, it adds more push, until the error is gone.
+
+Too much I makes slow oscillations. The remembered push is still there when the error is already gone, and it takes time to take it back.
+
+So far, every controller got what it asked for. But controllers can ask for anything, and motors have a limit. At full thrust, something has to give way.
+
+PX4 puts height first. It works out the thrust it needs to hold height, and mostly, only what is left may be used to push sideways. A small reserve for sideways is kept, so that the vehicle never loses all control over where it drifts.
+
+Here is an example with invented numbers. If holding height takes 80 percent of full thrust, 60 percent is left for sideways. That is more than the 20 you may have expected, because the two directions are at a right angle, and add up like the sides of a triangle.
+
+So in a strong wind, a vehicle near its limit first gives up its place, and drifts with the wind. Only when even the reserve is needed does it also give up height.
+
+The limit has a second effect, on the part that remembers. While the motors are at full thrust, the error stays. So the memory keeps growing, although more push is impossible. This is called windup.
+
+When the vehicle finally gets there, that stored push has to be worked off first, and the vehicle shoots past its target.
+
+Therefore PX4 limits how much the memory can store. And when the motors cannot turn the vehicle any harder in one direction, the memory stops growing in that direction.
+
+The outermost controller is limited as well. A target that is ten times farther away does not make the vehicle ten times faster, because the speed it may ask for has a maximum.
+
+The idea to keep is this. Each controller in the chain only turns one wish into the next, simpler one, until a wish is so simple that a motor can carry it out. And the whole chain is only as good as its innermost link.

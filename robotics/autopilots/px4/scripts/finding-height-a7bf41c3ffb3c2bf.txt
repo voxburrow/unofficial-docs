@@ -1,0 +1,49 @@
+A drone stands on the grass, switched on, not moving. Over the next hour the weather changes, and on the screen its height slowly climbs by several metres. Nobody touched it. So how does PX4 decide how high it really is?
+
+Several sensors can tell height, and each of them measures something else. A barometer measures air pressure. A satellite receiver measures its position. A range finder measures the distance to the ground below. And a camera system measures the position relative to what it sees.
+
+Because they measure different things, they never agree exactly. PX4 can use several of them at once, but one has the last word. Over the long term, the height follows the sensor that was chosen as the reference.
+
+Without a reference, two sensors that slowly move apart would pull the estimate back and forth between them.
+
+And the barometer does move slowly. When the weather changes, or when the sensor itself warms up, its reading changes, although the vehicle stays at the same height.
+
+Here is how much that matters. Near sea level, one hectopascal of pressure, the unit you know from weather reports, is worth about eight metres of height. So if the weather lowers the pressure by one hectopascal, our parked drone seems to have climbed about eight metres.
+
+PX4 corrects this by estimating how far the barometer is off. It compares it with the satellite height, which does not drift with the weather.
+
+Then why not use the satellite height alone? Because it is inaccurate in many places, above all between buildings that reflect the signal. So the two share the work. The barometer shows the quick changes, and the satellites reveal the slow drift.
+
+The weather is a slow problem. There is a much faster one, and it waits just above the ground.
+
+Picture a landing. The drone comes down nicely, and just before it touches the grass, it climbs back into the air. The pilot did not ask for that. What happened?
+
+Close to the ground, the air that the propellers push down hits the ground, and makes a zone of high pressure below the vehicle.
+
+The barometer measures this higher pressure. And for a barometer, higher pressure means lower height. During a landing, the reported height can dip by about six metres.
+
+So the autopilot believes that the vehicle is lower than it really is, and it commands a climb. That is the jump back into the air.
+
+The repair is to tell the filter how large this dip is. Near the ground, it then ignores dips up to that size. You read the size from the height plot of an earlier flight, and add a margin of ten percent. So a dip of six metres becomes a setting of 6.6.
+
+This correction must only work near the ground. If the vehicle can measure its height above the terrain, for example with a range finder, a height limit decides when the correction is active.
+
+Without such a measurement that limit has no effect, and PX4 uses rules of thumb to decide whether the vehicle is near the ground.
+
+Now leave the ground behind. Even high up, there is air that can fool the barometer: the air that the vehicle itself flies through.
+
+The barometer sits inside the hull. When the vehicle moves, air flows over the hull and changes the pressure inside. Whether that pressure goes up or down depends on where the holes and leaks are, similar to the way a wing works.
+
+Take a vehicle whose hull pressure goes up while it moves. The barometer now reports a height that is too low, although the real height has not changed.
+
+When this vehicle stops, the extra pressure is gone. The reported height goes up, although the vehicle did not climb.
+
+In a mode that holds height, the autopilot now believes that the vehicle is too high, so it descends. And the pilot sees a drone that sinks a little each time it stops.
+
+Notice that only changes of airspeed show this error. A fixed wing vehicle keeps a more constant airspeed. So the problem is most visible on multicopters, which stop and start.
+
+The first repair is in the hull itself. Venting holes filled with foam make the pressure change smaller. Only what remains is corrected in software.
+
+That software correction calculates how much pressure the wind on the hull adds or removes, and takes it out before the pressure is turned into height. So it only works while PX4 also estimates the wind.
+
+If you keep one idea from this lesson, take this one. A barometer does not measure height. It measures pressure. Whenever something other than height changes the pressure, be it the weather, the ground or the wind, the drone believes that it has moved up or down.

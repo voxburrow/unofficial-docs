@@ -1,0 +1,49 @@
+A gust hits one side of a drone. For a few thousandths of a second, nothing happens. The sensor has to measure the movement, the software has to work out an answer, and the motors have to change their speed. How much can such a tiny pause matter?
+
+That pause has a name. The time from a disturbance until the motors react to it is called the control latency.
+
+A late correction answers a movement that is already over. At worst, it pushes in the direction in which the vehicle is already swinging back, and makes the swing larger.
+
+So the more delay there is, the more gently the controller has to correct. With less delay, its proportional part, the one that pushes against the error, can be set higher, and the vehicle flies better.
+
+The effect is large. Even one millisecond can make a clear difference.
+
+Where does the delay come from? Some of it is in the hardware. A soft frame, or a soft mount under the autopilot, passes movements on late.
+
+Some is in the wiring. On a Pixhawk, a common flight controller, the main outputs go through an extra chip that adds more than five milliseconds. Motors on the auxiliary outputs avoid it.
+
+And some of the delay is there on purpose. It comes from the filters that remove noise from the gyro.
+
+That sounds like a bad bargain. If every millisecond counts, why would anyone add a filter that costs time?
+
+Because a gyro does not only feel the turning of the vehicle. It also feels the shaking from motors and propellers.
+
+The controller cannot tell them apart. It answers the shaking as if it were a real movement, and its derivative part, the one that reacts to quick changes, makes the shaking even larger.
+
+So the motors change speed all the time. They get hot, sometimes hot enough to be damaged. The flight time gets shorter, and the vehicle twitches.
+
+A low-pass filter helps, because shaking is faster than flying. It lets slow changes through, and holds fast ones back. The border between them is called the cutoff frequency.
+
+Where you put that border is the whole question. A lower cutoff means less noise, but more delay. A higher cutoff means less delay, but more noise reaches the motors. There is no setting without a price.
+
+But not every part of the controller needs the same compromise. The derivative part suffers most from noise, and is hurt least by a little delay. So it gets a second low-pass filter of its own.
+
+That helps one part of the controller. The others still have to choose between noise and delay, unless the noise can be removed in a smarter way.
+
+And often it can, because shaking is not spread out evenly. Much of it sits at a few frequencies, for example the rate at which the propeller blades pass by.
+
+A notch filter cuts out just one narrow band, and leaves the rest nearly untouched.
+
+Without it, the low-pass filter would have to start much lower to catch that noise, and it would delay everything.
+
+There are two kinds of notch. A fixed one is right for a frame that always rings at the same frequency.
+
+The shaking of the motors does not stay in place, though. It gets faster when the motors do. So PX4 can also move the notch along, using the speed that each motor controller reports.
+
+For example, take a motor at 6000 turns per minute. That is 100 turns per second. With two blades, a blade passes 200 times per second, so that is where the notch has to sit.
+
+It follows that the reported speed has to be right. If it is wrong, the notch cuts in the wrong place, and the shaking goes through.
+
+PX4 runs the notch filters first and the low-pass filter last. With the worst peaks already gone, the low-pass filter can keep a high cutoff, and the delay stays short.
+
+So remember what a filter really costs. It pays for quiet with time, and a flying machine has little time to spare. The best filter is the one that removes the shaking, and as little else as possible.

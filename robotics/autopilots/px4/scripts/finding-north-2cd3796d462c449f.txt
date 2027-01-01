@@ -1,0 +1,47 @@
+A drone hovers, perfectly level. Now it turns slowly on the spot, a quarter turn to the right. How would it notice, and how would it know which way it faces now?
+
+Tilt is easier, because tilt has a natural reference: gravity always pulls down. Heading, the direction the nose points, has nothing like that. Turn a level vehicle on the spot, and gravity feels exactly the same.
+
+The gyro does measure the turning. But the gyro has a bias, a small error that always stays on the same side, and that makes the calculated heading drift. Something else has to hold it in place.
+
+The usual answer is a compass, called a magnetometer. It measures the magnetic field of the Earth, which points roughly north.
+
+But that field is weak. Strong currents in the wires to the motors make magnetic fields of their own, and steel nearby bends the field. Then the compass points the wrong way, and nothing in its reading says so.
+
+Magnetised parts of the vehicle add a fixed error on top. PX4 can only tell that error apart from the field of the Earth while the vehicle turns. During a turn, the field of the Earth moves past the sensor, while the error turns along with it.
+
+And there are places where a compass is weak from the start. Close to the magnetic poles, the field points steeply into the ground. Little of it is left in the horizontal direction, and that is the part that shows north.
+
+Does a wrong heading matter, if the drone only has to stay where it is? It does, very much. Say the vehicle has to go back north, but what it takes for north is another direction. Each correction pushes it somewhere else, and it can begin to fly in growing circles.
+
+So a single disturbed sensor can spoil the whole flight. It would be good to have a second way to find the heading, one that needs no magnetic field at all.
+
+There is one, and it only needs movement. Imagine that the vehicle speeds up. Its accelerometer says: I am being pushed forward, toward my nose. It does not know in which compass direction that is.
+
+At the same time, the satellite receiver says: we are getting faster toward the east. It does not know where the nose points.
+
+Put the two together, and you have the answer. If forward for the vehicle is east on the map, the nose points east.
+
+This only works while the speed changes. A vehicle that hovers calmly reveals nothing about its heading.
+
+PX4 uses this idea as a safety net. Beside the main filter, it runs five small ones, and each follows its own idea of the heading. They use motion and satellite speed, and never look at the compass.
+
+Their answers are combined into one heading, and each small filter gets its own weight in it. The ones that fit the measurements better count more.
+
+Now say navigation fails after takeoff, in a way that points to a bad compass. Then the main filter resets its heading to this backup, and stops using the compass.
+
+That is the emergency. But you can also decide beforehand how much you trust the compass.
+
+By default, it only corrects the heading before the vehicle is armed, which means before the motors are allowed to run. After arming, it corrects the whole attitude, tilt included.
+
+That helps against tilt errors, but it has a price. A disturbed compass can now make the tilt worse as well.
+
+You can allow it to correct the heading only. Then a bad compass never touches the tilt. But if the vehicle flies without position or speed measurements, the compass no longer corrects tilt errors either.
+
+Perhaps the compass is fine on the ground, but disturbed as soon as the motors draw current. For that case, PX4 can use it just once, to find the starting heading.
+
+It even works with no compass at all. But then PX4 does not know the heading at takeoff. The vehicle must first move some distance horizontally before it can use satellite positions.
+
+Two satellite antennas avoid that problem. The direction from one antenna to the other gives the heading, also while standing still, and no magnetic field can disturb it.
+
+So here is the thought to keep. Gravity tells a drone which way is down, for free, all the time. Nothing tells it which way is north for free. It needs a compass it can trust, a movement it can compare, or a second antenna.

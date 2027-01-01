@@ -43,7 +43,8 @@
   "aux": "ˈɔks",
   "msg": "mˈɛsɪʤ",
   "msgs": "mˈɛsɪʤᵻz",
-  "kconfig": "kˈAkˌɑnfɪɡ"
+  "kconfig": "kˈAkˌɑnfɪɡ",
+  "hectopascal": "hˈɛktəpˌæskᵊl"
  },
  "sections": [
   {
@@ -1398,6 +1399,280 @@
     }
    ],
    "script": "Some measurements are not just noisy, they can be fundamentally wrong. For instance, imagine a satellite signal bouncing off a nearby building. Even a very small input from that bad measurement could pull the overall drone estimate significantly away from reality.\n\nSo, before EKF2—which is the core sensor fusion algorithm in PX4—uses any measurement, it looks at something called the innovation. The innovation is simply how far the sensor's report deviates from what the filter predicted the measurement should be. Every sensor in the system goes through this check.\n\nWhat qualifies as \"too far\" isn't a single fixed distance. Instead, it depends on two things, added together: how unsure the filter itself is about its current state, and how noisy that specific sensor is known to be. If both the filter and the sensor are very sure of their respective readings, then even a small difference between them can be considered suspicious.\n\nThe technical limit for how suspicious we allow a difference to be is set by a number of standard deviations, which is what we call the gate. For example, the default gate for the barometer is set at five.\n\nTo give you a sense of scale, let’s look at an example. If the default barometer noise is three and a half metres, and the filter itself is quite sure of its height to about one metre, the barometer would have to disagree by roughly eighteen metres before the gate triggers and ignores the reading. The primary job of this gate is to stop gross errors, not subtle or small ones.\n\nPX4 doesn't just silently discard the bad data; it logs this rejection as a test ratio. If that ratio is below one, the measurement is considered good and is used. If it rises above one, the measurement is rejected.\n\nThis leaves us with a challenge. If a sensor doesn't experience a sudden, massive error, but instead drifts away very slowly over time, it is quite hard to catch. In that scenario, the filter continues to follow the drift a little bit with each passing measurement, and the difference between the sensor and the prediction may never get large enough to fail the gate check.\n\nThe check only says that the predicted value and the sensor measurement disagree. It does not give us any information about which of the two is wrong.\n\nA classic case for this happens with strong vibration. These vibrations disturb the accelerometer, which means the filter's prediction of height runs away. The barometer is right, but since it now looks wrong relative to that running estimate, it is rejected.\n\nYou can also run into this with a distance sensor that is working perfectly. For example, if you fly up a slope while maintaining a constant height above it, the sensor will see no change, but the accelerometer will say that the vehicle is climbing. The sensor is right, but the assumption that the ground is flat is wrong.\n\nSettings can also cause this issue. If a sensor claims to be more accurate than it actually is, the gate becomes too narrow, and healthy data is thrown away.\n\nOn the other hand, if it claims to be less accurate than it is, the gate becomes too wide, and bad samples get through without being caught.\n\nSo, when a sensor is rejected again and again, do not widen the gate as your first fix. Instead, ask whether the sensor's noise setting is honest and whether vibration is spoiling the prediction.\n\nWhile a sensor is rejected, and no other sensor is measuring the same thing, the filter continues running using only its internal predictions. Because it isn't being corrected by new data, the estimated value will begin to drift and its variance, which represents how unsure the filter is of its state, will start to rise.\n\nAs the variance climbs, this automatically causes the rejection gate—the threshold used to ignore noise and errors—to widen. This means that a healthy sensor might eventually be accepted again on its own, once the filter has admitted it isn't as certain of its predicted state as it used to be.\n\nHowever, if this widening doesn't happen, and all height sources have failed for five seconds, the filter stops its gentle correction process and will reset its height estimate back to the reading provided by the sensor it uses as its primary reference.\n\nIn a different scenario, if another height sensor still manages to agree with the filter's current estimate, the system can conclude that the barometer is the odd one out and is marked as faulty, allowing the flight to continue without relying on that specific barometer.\n\nFor satellite position, you can choose how the system manages disagreements. In the automatic mode, the filter assumes the satellite signal is usually reliable. Therefore, after a long period of disagreement, it will reset its estimate to the satellite position, provided no other position source is currently active.\n\nThe other option, called dead reckoning, assumes that the signal may be lost or false for a long time. This mode avoids the automatic reset as long as another source of position or speed is in use, such as airspeed data or optical flow.\n\nEach mode of operation fails in its own way. The automatic mode might jump to a completely false position, whereas the more cautious mode can refuse a true position if the filter's internal estimate has drifted too far from it.\n\nAnd one important case cannot be caught at all. If the satellite position is already false when the system powers up, there is nothing for the filter to compare it with. In that case, only a person looking at the map or flight data can notice the error.\n\nThe ultimate lesson here is that relying on automated failure-handling mechanisms doesn't mean the system is infallible; there are blind spots, especially when bad data comes in before the filter even starts."
+  },
+  {
+   "id": "finding-height",
+   "part": "Knowing where you are",
+   "title": "Finding height",
+   "url": "https://docs.px4.io/main/en/advanced_config/tuning_the_ecl_ekf",
+   "hash": "5df77c660acd849e",
+   "chapters": [
+    {
+     "question": "How does PX4 settle on one height?",
+     "steps": [
+      "Several sensors can tell height, and each measures something else. A barometer measures air pressure, a satellite receiver its position, a range finder the distance to the ground below, and a camera system the position relative to what it sees.",
+      "So they never agree exactly. PX4 can use several at once, but one of them has the last word: over the long term, the height follows the one chosen as reference.",
+      "Without a reference, two sensors that slowly move apart would pull the estimate back and forth between them.",
+      "The barometer does move slowly. When the weather changes, or the sensor warms up, its reading changes although the vehicle stays at the same height.",
+      "Near sea level, one hectopascal of pressure is worth about eight metres of height. So if the weather lowers the pressure by one hectopascal, a parked vehicle seems to have climbed about eight metres.",
+      "PX4 corrects this by estimating how far the barometer is off. It compares it with the satellite height, which does not drift with the weather.",
+      "Satellite height alone would not do either. It is inaccurate in many places, above all between buildings that reflect the signal. So the barometer shows the quick changes, and the satellites reveal the slow drift."
+     ]
+    },
+    {
+     "question": "Why can a drone refuse to land?",
+     "steps": [
+      "Close to the ground, the air that the propellers push down hits the ground and makes a zone of high pressure below the vehicle.",
+      "The barometer measures this higher pressure, and higher pressure is read as lower height. During a landing the reported height can dip by about six metres.",
+      "So the autopilot believes that the vehicle is lower than it really is, and commands a climb that nobody asked for. The pilot sees the vehicle climb back into the air just above the ground.",
+      "The repair is to tell the filter how large this dip is. Near the ground it then ignores dips up to that size. The size is read from the height plot of an earlier flight, and a margin of ten percent is added, so six metres become 6.6.",
+      "The correction must only work near the ground. If the vehicle can measure its height above the terrain, for example with a range finder, a height limit decides when the correction is active.",
+      "Without such a measurement that limit has no effect, and PX4 uses rules of thumb to decide whether the vehicle is near the ground."
+     ]
+    },
+    {
+     "question": "Why can a drone sink each time it stops?",
+     "steps": [
+      "The barometer sits inside the hull. When the vehicle moves, air flows over the hull and changes the pressure inside. Where the holes and leaks are decides whether that pressure goes up or down, similar to a wing.",
+      "Take a vehicle whose hull pressure goes up while it moves. The barometer now reports a height that is too low, although the real height has not changed.",
+      "When this vehicle stops, the extra pressure is gone. The reported height goes up, although the vehicle did not climb.",
+      "In a mode that holds height, the autopilot believes that the vehicle is now too high, so it descends. The pilot sees the vehicle lose height each time it stops.",
+      "Only changes of airspeed show the error. A fixed wing vehicle keeps a more constant airspeed, so the problem is most visible on multicopters, which stop and start.",
+      "The first repair is in the hull: venting holes filled with foam make the pressure change smaller. Only what remains is corrected in software.",
+      "The software correction calculates how much pressure the wind on the hull adds or removes, and takes it out before pressure is turned into height. So it only works while PX4 also estimates the wind."
+     ]
+    }
+   ],
+   "script": "A drone stands on the grass, switched on, not moving. Over the next hour the weather changes, and on the screen its height slowly climbs by several metres. Nobody touched it. So how does PX4 decide how high it really is?\n\nSeveral sensors can tell height, and each of them measures something else. A barometer measures air pressure. A satellite receiver measures its position. A range finder measures the distance to the ground below. And a camera system measures the position relative to what it sees.\n\nBecause they measure different things, they never agree exactly. PX4 can use several of them at once, but one has the last word. Over the long term, the height follows the sensor that was chosen as the reference.\n\nWithout a reference, two sensors that slowly move apart would pull the estimate back and forth between them.\n\nAnd the barometer does move slowly. When the weather changes, or when the sensor itself warms up, its reading changes, although the vehicle stays at the same height.\n\nHere is how much that matters. Near sea level, one hectopascal of pressure, the unit you know from weather reports, is worth about eight metres of height. So if the weather lowers the pressure by one hectopascal, our parked drone seems to have climbed about eight metres.\n\nPX4 corrects this by estimating how far the barometer is off. It compares it with the satellite height, which does not drift with the weather.\n\nThen why not use the satellite height alone? Because it is inaccurate in many places, above all between buildings that reflect the signal. So the two share the work. The barometer shows the quick changes, and the satellites reveal the slow drift.\n\nThe weather is a slow problem. There is a much faster one, and it waits just above the ground.\n\nPicture a landing. The drone comes down nicely, and just before it touches the grass, it climbs back into the air. The pilot did not ask for that. What happened?\n\nClose to the ground, the air that the propellers push down hits the ground, and makes a zone of high pressure below the vehicle.\n\nThe barometer measures this higher pressure. And for a barometer, higher pressure means lower height. During a landing, the reported height can dip by about six metres.\n\nSo the autopilot believes that the vehicle is lower than it really is, and it commands a climb. That is the jump back into the air.\n\nThe repair is to tell the filter how large this dip is. Near the ground, it then ignores dips up to that size. You read the size from the height plot of an earlier flight, and add a margin of ten percent. So a dip of six metres becomes a setting of 6.6.\n\nThis correction must only work near the ground. If the vehicle can measure its height above the terrain, for example with a range finder, a height limit decides when the correction is active.\n\nWithout such a measurement that limit has no effect, and PX4 uses rules of thumb to decide whether the vehicle is near the ground.\n\nNow leave the ground behind. Even high up, there is air that can fool the barometer: the air that the vehicle itself flies through.\n\nThe barometer sits inside the hull. When the vehicle moves, air flows over the hull and changes the pressure inside. Whether that pressure goes up or down depends on where the holes and leaks are, similar to the way a wing works.\n\nTake a vehicle whose hull pressure goes up while it moves. The barometer now reports a height that is too low, although the real height has not changed.\n\nWhen this vehicle stops, the extra pressure is gone. The reported height goes up, although the vehicle did not climb.\n\nIn a mode that holds height, the autopilot now believes that the vehicle is too high, so it descends. And the pilot sees a drone that sinks a little each time it stops.\n\nNotice that only changes of airspeed show this error. A fixed wing vehicle keeps a more constant airspeed. So the problem is most visible on multicopters, which stop and start.\n\nThe first repair is in the hull itself. Venting holes filled with foam make the pressure change smaller. Only what remains is corrected in software.\n\nThat software correction calculates how much pressure the wind on the hull adds or removes, and takes it out before the pressure is turned into height. So it only works while PX4 also estimates the wind.\n\nIf you keep one idea from this lesson, take this one. A barometer does not measure height. It measures pressure. Whenever something other than height changes the pressure, be it the weather, the ground or the wind, the drone believes that it has moved up or down."
+  },
+  {
+   "id": "finding-north",
+   "part": "Knowing where you are",
+   "title": "Finding north",
+   "url": "https://docs.px4.io/main/en/advanced_config/tuning_the_ecl_ekf",
+   "hash": "71d3f40695fa2522",
+   "chapters": [
+    {
+     "question": "Why is heading harder to measure than tilt?",
+     "steps": [
+      "Tilt has a natural reference: gravity always pulls down. Heading has none. Turn a level vehicle on the spot, and gravity feels exactly the same.",
+      "The gyro measures the turning, but its bias makes the calculated heading drift. Something else has to hold it.",
+      "The usual answer is a compass, called a magnetometer. It measures the magnetic field of the Earth, which points roughly north.",
+      "That field is weak. Strong currents in the wires to the motors make magnetic fields of their own, and steel nearby bends the field. Then the compass points the wrong way, and nothing in its reading says so.",
+      "Magnetised parts of the vehicle add a fixed error. PX4 can only separate it from the field of the Earth while the vehicle turns, because then the Earth's field moves past the sensor, and the error turns along with it.",
+      "Close to the magnetic poles the field points steeply into the ground. Little of it is left in the horizontal direction, which is the part that shows north.",
+      "A wrong heading is dangerous for holding position. The vehicle wants to go back north, but what it takes for north is another direction. Each correction pushes it somewhere else, and it can begin to fly in growing circles."
+     ]
+    },
+    {
+     "question": "How can movement reveal the heading?",
+     "steps": [
+      "Imagine a vehicle that speeds up. Its accelerometer says: I am being pushed forward, toward my nose. It does not know in which compass direction that is.",
+      "The satellite receiver says: we are getting faster toward the east. It does not know where the nose points.",
+      "Put together, they give the answer. If forward for the vehicle is east on the map, the nose points east.",
+      "This only works while the speed changes. A vehicle that hovers calmly reveals nothing about its heading.",
+      "PX4 uses this idea as a safety net. Beside the main filter it runs five small ones, each following its own idea of the heading. They use motion and satellite speed, and never look at the compass.",
+      "Their answers are combined into one heading, and each small filter gets its own weight in it. The ones that fit the measurements better count more.",
+      "If navigation fails after takeoff in a way that points to a bad compass, the main filter resets its heading to this backup, and stops using the compass."
+     ]
+    },
+    {
+     "question": "How much should the compass be allowed to change?",
+     "steps": [
+      "By default the compass only corrects the heading before the vehicle is armed. After arming it corrects the whole attitude, tilt included.",
+      "That helps against tilt errors, but it has a price: a disturbed compass can now make the tilt worse as well.",
+      "You can allow it to correct the heading only. Then a bad compass never touches the tilt. But if the vehicle flies without position or speed measurements, tilt errors are no longer corrected by the compass.",
+      "If the compass is fine on the ground, but disturbed as soon as the motors draw current, PX4 can use it just once, to find the starting heading.",
+      "It also works with no compass at all. But then PX4 does not know the heading at takeoff. The vehicle must first move some distance horizontally before it can use satellite positions.",
+      "Two satellite antennas avoid the problem. The direction from one antenna to the other gives the heading, also while standing still, and no magnetic field can disturb it."
+     ]
+    }
+   ],
+   "script": "A drone hovers, perfectly level. Now it turns slowly on the spot, a quarter turn to the right. How would it notice, and how would it know which way it faces now?\n\nTilt is easier, because tilt has a natural reference: gravity always pulls down. Heading, the direction the nose points, has nothing like that. Turn a level vehicle on the spot, and gravity feels exactly the same.\n\nThe gyro does measure the turning. But the gyro has a bias, a small error that always stays on the same side, and that makes the calculated heading drift. Something else has to hold it in place.\n\nThe usual answer is a compass, called a magnetometer. It measures the magnetic field of the Earth, which points roughly north.\n\nBut that field is weak. Strong currents in the wires to the motors make magnetic fields of their own, and steel nearby bends the field. Then the compass points the wrong way, and nothing in its reading says so.\n\nMagnetised parts of the vehicle add a fixed error on top. PX4 can only tell that error apart from the field of the Earth while the vehicle turns. During a turn, the field of the Earth moves past the sensor, while the error turns along with it.\n\nAnd there are places where a compass is weak from the start. Close to the magnetic poles, the field points steeply into the ground. Little of it is left in the horizontal direction, and that is the part that shows north.\n\nDoes a wrong heading matter, if the drone only has to stay where it is? It does, very much. Say the vehicle has to go back north, but what it takes for north is another direction. Each correction pushes it somewhere else, and it can begin to fly in growing circles.\n\nSo a single disturbed sensor can spoil the whole flight. It would be good to have a second way to find the heading, one that needs no magnetic field at all.\n\nThere is one, and it only needs movement. Imagine that the vehicle speeds up. Its accelerometer says: I am being pushed forward, toward my nose. It does not know in which compass direction that is.\n\nAt the same time, the satellite receiver says: we are getting faster toward the east. It does not know where the nose points.\n\nPut the two together, and you have the answer. If forward for the vehicle is east on the map, the nose points east.\n\nThis only works while the speed changes. A vehicle that hovers calmly reveals nothing about its heading.\n\nPX4 uses this idea as a safety net. Beside the main filter, it runs five small ones, and each follows its own idea of the heading. They use motion and satellite speed, and never look at the compass.\n\nTheir answers are combined into one heading, and each small filter gets its own weight in it. The ones that fit the measurements better count more.\n\nNow say navigation fails after takeoff, in a way that points to a bad compass. Then the main filter resets its heading to this backup, and stops using the compass.\n\nThat is the emergency. But you can also decide beforehand how much you trust the compass.\n\nBy default, it only corrects the heading before the vehicle is armed, which means before the motors are allowed to run. After arming, it corrects the whole attitude, tilt included.\n\nThat helps against tilt errors, but it has a price. A disturbed compass can now make the tilt worse as well.\n\nYou can allow it to correct the heading only. Then a bad compass never touches the tilt. But if the vehicle flies without position or speed measurements, the compass no longer corrects tilt errors either.\n\nPerhaps the compass is fine on the ground, but disturbed as soon as the motors draw current. For that case, PX4 can use it just once, to find the starting heading.\n\nIt even works with no compass at all. But then PX4 does not know the heading at takeoff. The vehicle must first move some distance horizontally before it can use satellite positions.\n\nTwo satellite antennas avoid that problem. The direction from one antenna to the other gives the heading, also while standing still, and no magnetic field can disturb it.\n\nSo here is the thought to keep. Gravity tells a drone which way is down, for free, all the time. Nothing tells it which way is north for free. It needs a compass it can trust, a movement it can compare, or a second antenna."
+  },
+  {
+   "id": "control-cascade",
+   "part": "Control",
+   "title": "The control cascade",
+   "url": "https://docs.px4.io/main/en/flight_stack/controller_diagrams",
+   "hash": "8e1670f9fdcbf919",
+   "chapters": [
+    {
+     "question": "Why does a multicopter need several controllers in a row?",
+     "steps": [
+      "A multicopter cannot push itself sideways. Its propellers only push along its own upward direction. To move to the right, it has to tilt to the right first.",
+      "So the wish to be somewhere else is translated step by step: from position to speed, from speed to acceleration, from acceleration to tilt, from tilt to turning, and from turning to the motors. Such a chain of controllers is called a cascade.",
+      "The outermost controller is simple. The farther the vehicle is from its target, the more speed it asks for.",
+      "The next one compares that speed with the real speed, and asks for an acceleration. The acceleration is then turned into a tilt and an amount of thrust.",
+      "The attitude controller compares the wanted tilt with the real one, and asks for a turning speed. The innermost controller, the rate controller, makes the vehicle turn at that speed.",
+      "Each controller trusts that the one inside it does its job promptly. So the inner ones must be faster than the outer ones.",
+      "That is why a multicopter is tuned from the inside out. If the rate controller is bad, it shows in every flight mode, even as twitches while the vehicle should hold still.",
+      "The pilot can enter the chain at different places. In acro mode the sticks ask for a turning speed, in stabilized mode for a tilt. The controllers farther out are simply left out."
+     ]
+    },
+    {
+     "question": "What do the three parts of the rate controller do?",
+     "steps": [
+      "The first part is proportional, called P. It pushes against the error, and twice the error gives twice the push. It makes the response quick, so it should be as high as possible without causing oscillations.",
+      "Why not higher? The vehicle needs a moment to react. If the push is too strong, it has gone too far by the time the correction ends, and the next push goes the other way. You see fast oscillations.",
+      "The second part is the derivative, called D. It looks at how quickly the turning speed changes, and brakes it. That prevents overshooting.",
+      "But quick changes are also what noise looks like. So D makes noise larger, and too much of it makes the motors twitchy and hot.",
+      "P and D leave one thing undone. If the battery sits off centre, it takes a constant push to stay level, and P only pushes while there is an error. So a small error would remain.",
+      "The third part, the integral or I, remembers. As long as an error remains, it adds more push, until the error is gone.",
+      "Too much I makes slow oscillations. The remembered push is still there when the error is already gone, and it takes time to take it back."
+     ]
+    },
+    {
+     "question": "What happens when the motors have no more to give?",
+     "steps": [
+      "Controllers can ask for anything, but motors have a limit. At full thrust, something has to give way.",
+      "PX4 puts height first. It works out the thrust it needs to hold height, and mostly only what is left may be used to push sideways. A small reserve for sideways is kept, so that the vehicle never loses all control over where it drifts.",
+      "An example with invented numbers. If holding height takes 80 percent of full thrust, 60 percent is left for sideways. That is more than 20, because the two directions are at a right angle and add up like the sides of a triangle.",
+      "So in a strong wind, a vehicle near its limit first gives up its place, and drifts with the wind. Only when even the reserve is needed does it also give up height.",
+      "The limit has a second effect, on the part that remembers. While the motors are at full thrust, the error stays, so the memory keeps growing, although more push is impossible. This is called windup.",
+      "When the vehicle finally gets there, that stored push has to be worked off first, and the vehicle shoots past its target.",
+      "Therefore PX4 limits how much the memory can store. And when the motors cannot turn the vehicle any harder in one direction, the memory stops growing in that direction.",
+      "The outermost controller is limited as well. A target that is ten times farther away does not make the vehicle ten times faster, because the speed it may ask for has a maximum."
+     ]
+    }
+   ],
+   "script": "A drone hovers in front of you, and a gust pushes it one metre to the left. A moment later it is back in its place. That looks simple, but between noticing the error and changing the speed of the motors, several controllers had to work together. Why more than one?\n\nBecause a multicopter cannot push itself sideways. Its propellers only push along its own upward direction. To move to the right, it has to tilt to the right first.\n\nSo the wish to be somewhere else is translated step by step: from position to speed, from speed to acceleration, from acceleration to tilt, from tilt to turning, and from turning to the motors. Such a chain of controllers is called a cascade.\n\nThe outermost controller is simple. The farther the vehicle is from its target, the more speed it asks for.\n\nThe next one compares that speed with the real speed, and asks for an acceleration. The acceleration is then turned into a tilt and an amount of thrust.\n\nThen comes the attitude controller. Attitude is the word for how the vehicle is tilted and turned. This controller compares the wanted tilt with the real one, and asks for a turning speed. The innermost controller, the rate controller, makes the vehicle turn at that speed.\n\nEach of them trusts that the one inside it does its job promptly. So the inner controllers must be faster than the outer ones.\n\nThat is why a multicopter is tuned from the inside out. If the rate controller is bad, it shows in every flight mode, even as twitches while the vehicle should hold still.\n\nThe pilot can enter this chain at different places. In acro mode, the sticks ask for a turning speed. In stabilized mode, they ask for a tilt. The controllers farther out are simply left out.\n\nSo everything rests on the innermost one, the rate controller. It has three parts, and each of them does something the other two cannot.\n\nThe first part is proportional, and is called P. It pushes against the error, and twice the error gives twice the push. It makes the response quick, so it should be as high as possible without causing oscillations.\n\nWhy not higher? The vehicle needs a moment to react. If the push is too strong, the vehicle has gone too far by the time the correction ends, and the next push goes the other way. You see fast oscillations.\n\nThe second part is the derivative, called D. It looks at how quickly the turning speed changes, and brakes it. That prevents overshooting.\n\nBut quick changes are also what noise looks like. So D makes noise larger, and too much of it makes the motors twitchy and hot.\n\nP and D together still leave one thing undone. Say the battery sits off centre. It then takes a constant push to stay level, and P only pushes while there is an error. So a small error would remain.\n\nThat is the job of the third part, the integral, or I. It remembers. As long as an error remains, it adds more push, until the error is gone.\n\nToo much I makes slow oscillations. The remembered push is still there when the error is already gone, and it takes time to take it back.\n\nSo far, every controller got what it asked for. But controllers can ask for anything, and motors have a limit. At full thrust, something has to give way.\n\nPX4 puts height first. It works out the thrust it needs to hold height, and mostly, only what is left may be used to push sideways. A small reserve for sideways is kept, so that the vehicle never loses all control over where it drifts.\n\nHere is an example with invented numbers. If holding height takes 80 percent of full thrust, 60 percent is left for sideways. That is more than the 20 you may have expected, because the two directions are at a right angle, and add up like the sides of a triangle.\n\nSo in a strong wind, a vehicle near its limit first gives up its place, and drifts with the wind. Only when even the reserve is needed does it also give up height.\n\nThe limit has a second effect, on the part that remembers. While the motors are at full thrust, the error stays. So the memory keeps growing, although more push is impossible. This is called windup.\n\nWhen the vehicle finally gets there, that stored push has to be worked off first, and the vehicle shoots past its target.\n\nTherefore PX4 limits how much the memory can store. And when the motors cannot turn the vehicle any harder in one direction, the memory stops growing in that direction.\n\nThe outermost controller is limited as well. A target that is ten times farther away does not make the vehicle ten times faster, because the speed it may ask for has a maximum.\n\nThe idea to keep is this. Each controller in the chain only turns one wish into the next, simpler one, until a wish is so simple that a motor can carry it out. And the whole chain is only as good as its innermost link."
+  },
+  {
+   "id": "filters-and-delay",
+   "part": "Control",
+   "title": "Filters and delay",
+   "url": "https://docs.px4.io/main/en/config_mc/filter_tuning",
+   "hash": "c9884626a6f6da82",
+   "chapters": [
+    {
+     "question": "Why does a single millisecond matter?",
+     "steps": [
+      "Something disturbs the vehicle, such as a gust. The time until the motors react to it is called the control latency.",
+      "A late correction answers a movement that is already over. At worst it pushes in the direction in which the vehicle is already swinging back, and makes the swing larger.",
+      "The more delay there is, the more gently the controller has to correct. With less delay, the proportional part can be set higher, and the vehicle flies better.",
+      "The effect is large. Even one millisecond can make a clear difference.",
+      "Some of the delay is in the hardware. A soft frame, or a soft mount under the autopilot, passes movements on late.",
+      "Some is in the wiring. On a Pixhawk, the main outputs go through an extra chip that adds more than five milliseconds. Motors on the auxiliary outputs avoid it.",
+      "And some is there on purpose: the filters that remove noise from the gyro."
+     ]
+    },
+    {
+     "question": "Why filter at all, if filters cost time?",
+     "steps": [
+      "A gyro does not only feel the turning of the vehicle. It also feels the shaking from motors and propellers.",
+      "The controller cannot tell them apart. It answers the shaking as if it were a real movement, and the D part makes it even larger.",
+      "So the motors change speed all the time. They get hot, sometimes hot enough to be damaged. The flight time gets shorter, and the vehicle twitches.",
+      "A low-pass filter helps, because shaking is faster than flying. It lets slow changes through and holds fast ones back. The border between them is called the cutoff frequency.",
+      "A lower cutoff means less noise but more delay. A higher cutoff means less delay but more noise reaches the motors. There is no setting without a price.",
+      "Not every part of the controller needs the same compromise. The D part suffers most from noise, and is hurt least by a little delay. So it gets a second low-pass filter of its own."
+     ]
+    },
+    {
+     "question": "How can a notch filter soften the compromise?",
+     "steps": [
+      "Shaking is often not spread out evenly. Much of it sits at a few frequencies, for example the rate at which the propeller blades pass by.",
+      "A notch filter cuts out just one narrow band and leaves the rest nearly untouched.",
+      "Without it, the low-pass filter would have to start much lower to catch that noise, and would delay everything.",
+      "A fixed notch is right for a frame that always rings at the same frequency.",
+      "The shaking of the motors does not stay in place. It gets faster when the motors do. So PX4 can also move the notch along, using the speed that each motor controller reports.",
+      "For example, a motor at 6000 turns per minute makes 100 turns per second. With two blades, a blade passes 200 times per second, so that is where the notch has to sit.",
+      "It follows that the reported speed has to be right. If it is wrong, the notch cuts in the wrong place, and the shaking goes through.",
+      "PX4 runs the notch filters first and the low-pass filter last. With the worst peaks already gone, the low-pass filter can keep a high cutoff, and the delay stays short."
+     ]
+    }
+   ],
+   "script": "A gust hits one side of a drone. For a few thousandths of a second, nothing happens. The sensor has to measure the movement, the software has to work out an answer, and the motors have to change their speed. How much can such a tiny pause matter?\n\nThat pause has a name. The time from a disturbance until the motors react to it is called the control latency.\n\nA late correction answers a movement that is already over. At worst, it pushes in the direction in which the vehicle is already swinging back, and makes the swing larger.\n\nSo the more delay there is, the more gently the controller has to correct. With less delay, its proportional part, the one that pushes against the error, can be set higher, and the vehicle flies better.\n\nThe effect is large. Even one millisecond can make a clear difference.\n\nWhere does the delay come from? Some of it is in the hardware. A soft frame, or a soft mount under the autopilot, passes movements on late.\n\nSome is in the wiring. On a Pixhawk, a common flight controller, the main outputs go through an extra chip that adds more than five milliseconds. Motors on the auxiliary outputs avoid it.\n\nAnd some of the delay is there on purpose. It comes from the filters that remove noise from the gyro.\n\nThat sounds like a bad bargain. If every millisecond counts, why would anyone add a filter that costs time?\n\nBecause a gyro does not only feel the turning of the vehicle. It also feels the shaking from motors and propellers.\n\nThe controller cannot tell them apart. It answers the shaking as if it were a real movement, and its derivative part, the one that reacts to quick changes, makes the shaking even larger.\n\nSo the motors change speed all the time. They get hot, sometimes hot enough to be damaged. The flight time gets shorter, and the vehicle twitches.\n\nA low-pass filter helps, because shaking is faster than flying. It lets slow changes through, and holds fast ones back. The border between them is called the cutoff frequency.\n\nWhere you put that border is the whole question. A lower cutoff means less noise, but more delay. A higher cutoff means less delay, but more noise reaches the motors. There is no setting without a price.\n\nBut not every part of the controller needs the same compromise. The derivative part suffers most from noise, and is hurt least by a little delay. So it gets a second low-pass filter of its own.\n\nThat helps one part of the controller. The others still have to choose between noise and delay, unless the noise can be removed in a smarter way.\n\nAnd often it can, because shaking is not spread out evenly. Much of it sits at a few frequencies, for example the rate at which the propeller blades pass by.\n\nA notch filter cuts out just one narrow band, and leaves the rest nearly untouched.\n\nWithout it, the low-pass filter would have to start much lower to catch that noise, and it would delay everything.\n\nThere are two kinds of notch. A fixed one is right for a frame that always rings at the same frequency.\n\nThe shaking of the motors does not stay in place, though. It gets faster when the motors do. So PX4 can also move the notch along, using the speed that each motor controller reports.\n\nFor example, take a motor at 6000 turns per minute. That is 100 turns per second. With two blades, a blade passes 200 times per second, so that is where the notch has to sit.\n\nIt follows that the reported speed has to be right. If it is wrong, the notch cuts in the wrong place, and the shaking goes through.\n\nPX4 runs the notch filters first and the low-pass filter last. With the worst peaks already gone, the low-pass filter can keep a high cutoff, and the delay stays short.\n\nSo remember what a filter really costs. It pays for quiet with time, and a flying machine has little time to spare. The best filter is the one that removes the shaking, and as little else as possible."
+  },
+  {
+   "id": "trading-speed-for-height",
+   "part": "Control",
+   "title": "Trading speed for height",
+   "url": "https://docs.px4.io/main/en/flight_stack/controller_diagrams",
+   "hash": "27c7bc7ff04b99fe",
+   "chapters": [
+    {
+     "question": "Why are speed and height so hard to control separately?",
+     "steps": [
+      "In an aeroplane it seems natural to let the throttle control the speed, and the nose control the height.",
+      "But raise the nose, and the plane climbs and also gets slower.",
+      "And add throttle, and the plane gets faster, and also climbs, because faster air over the wing gives more lift.",
+      "So there are two controls, and each of them changes both things.",
+      "Two separate controllers would disturb each other. One raises the nose to climb, and the plane slows down. The other adds throttle to get the speed back, and the plane climbs too far. Now the first one lowers the nose, and it starts again."
+     ]
+    },
+    {
+     "question": "How does thinking in energy solve it?",
+     "steps": [
+      "Height is stored energy: a plane that is high can dive and get fast. Speed is energy as well: a plane that is fast can pull up and get high. Added together, they are the total energy.",
+      "An example, without counting drag. Slowing down from 20 to 15 metres per second pays for about nine metres of height.",
+      "The throttle changes the total. More thrust than drag makes it grow, and less thrust than drag lets it shrink.",
+      "Raising or lowering the nose hardly changes the total. It moves energy from one store to the other. Nose up turns speed into height, and nose down turns height into speed.",
+      "So PX4 gives each control one job. The throttle looks after the total, and the nose looks after the balance between height and speed. This method is called total energy control.",
+      "Say the plane is too low and too fast. The total may be just right, so the nose goes up and the throttle can stay. If it is too low and too slow, energy is missing, and the throttle has to go up.",
+      "All of this relies on the nose going where it is told. Poor control of height and speed often comes from poor control of the pitch angle, so that has to be tuned first."
+     ]
+    },
+    {
+     "question": "What does the plane give up when it cannot have both?",
+     "steps": [
+      "A setting decides how the nose weighs speed errors against height errors. By default both count the same.",
+      "At one end, the nose only cares about height. PX4 also does this when there is no airspeed sensor, because then it has no measured speed to care about.",
+      "At the other end, it only cares about speed. That is for gliders. They have no engine, so the only way to gain speed is to lower the nose and pay with height.",
+      "With an engine, the nose pays with height only up to the normal cruising speed. Going faster than that is the job of the throttle.",
+      "So if you ask for more speed than full throttle can give, the plane does not dive to reach it. It holds its height and stays slower than you asked.",
+      "Being too slow is different, because a wing that is too slow stops carrying the plane. Then PX4 shifts the weight toward speed by itself. The nose goes down, and height is spent to get the speed back."
+     ]
+    }
+   ],
+   "script": "A small aeroplane flies level, and you ask it to climb twenty metres without losing speed. It has a throttle, and it can raise or lower its nose. Which of the two should it use?\n\nIt seems natural to let the throttle control the speed, and the nose control the height.\n\nBut raise the nose, and the plane climbs and also gets slower.\n\nAnd add throttle, and the plane gets faster, and also climbs, because faster air over the wing gives more lift.\n\nSo there are two controls, and each of them changes both things.\n\nNow imagine two separate controllers, one for height and one for speed. They would disturb each other. One raises the nose to climb, and the plane slows down. The other adds throttle to get the speed back, and the plane climbs too far. Now the first one lowers the nose, and it starts again.\n\nThe trouble is not the plane. The trouble is that height and speed are the wrong two things to control. So what are the right ones?\n\nThink of energy. Height is stored energy: a plane that is high can dive and get fast. Speed is energy as well: a plane that is fast can pull up and get high. Added together, they are the total energy.\n\nTo get a feeling for the exchange, here is an example that leaves out drag, the resistance of the air. Slowing down from 20 to 15 metres per second pays for about nine metres of height.\n\nWhat can change the total? The throttle can. More thrust than drag makes it grow, and less thrust than drag lets it shrink.\n\nRaising or lowering the nose hardly changes the total. It moves energy from one store to the other. Nose up turns speed into height, and nose down turns height into speed.\n\nSo PX4 gives each control one job. The throttle looks after the total, and the nose looks after the balance between height and speed. This method is called total energy control.\n\nSay the plane is too low and too fast. The total may be just right, so the nose goes up, and the throttle can stay where it is. But if the plane is too low and too slow, energy is missing, and the throttle has to go up.\n\nAll of this relies on the nose going where it is told. Poor control of height and speed often comes from poor control of the pitch angle, the angle of the nose. So that has to be tuned first.\n\nAs long as the engine can deliver, the plane can have both the height and the speed you want. But energy can run short. And then something has to come second.\n\nA setting decides how the nose weighs speed errors against height errors. By default, both count the same.\n\nAt one end of that setting, the nose only cares about height. PX4 also does this when there is no airspeed sensor, because then it has no measured speed to care about.\n\nAt the other end, it only cares about speed. That is for gliders. They have no engine, so the only way to gain speed is to lower the nose, and pay with height.\n\nWith an engine, the nose pays with height only up to the normal cruising speed. Going faster than that is the job of the throttle.\n\nSo if you ask for more speed than full throttle can give, the plane does not dive to reach it. It holds its height, and stays slower than you asked.\n\nBeing too slow is different, because a wing that is too slow stops carrying the plane. Then PX4 shifts the weight toward speed by itself. The nose goes down, and height is spent to get the speed back.\n\nKeep this picture. The plane has one account of energy, held in two currencies, height and speed. The throttle pays in and takes out. The nose only exchanges one for the other."
+  },
+  {
+   "id": "losing-a-motor",
+   "part": "When things go wrong",
+   "title": "Losing a motor",
+   "url": "https://docs.px4.io/main/en/config/motor_failure_detection",
+   "hash": "ac44db53a9ba82fb",
+   "chapters": [
+    {
+     "question": "How does PX4 notice that a motor has failed?",
+     "steps": [
+      "Each motor has its own electronic speed controller, and a good one reports how much current the motor draws. PX4 knows what it told the motor to do, so it can calculate how much current that should take.",
+      "A motor that has lost its propeller has almost nothing to push against, so it draws less current than expected.",
+      "The two never match exactly, not even in a healthy motor. So PX4 smooths the difference, and it only counts as a failure when it stays outside a band for some time.",
+      "How wide should that band be? Current cannot fall below zero. If a motor should draw eight amperes in hover, a dead one can miss by eight at most.",
+      "In the other direction there is no such ceiling. When the throttle goes up quickly, a healthy motor draws much more than expected for a moment.",
+      "One band for both directions would have to be wider than those harmless peaks. It could end up wider than eight amperes, and a dead motor would never be noticed. So PX4 uses two bands, one for too little current and one for too much.",
+      "All this takes time: about a second in practice for a complete loss. And it is switched off by default, because the limits have to be measured for each vehicle."
+     ]
+    },
+    {
+     "question": "Why can six rotors fly on, when four cannot?",
+     "steps": [
+      "Every propeller drags on the air, and that twists the vehicle the other way. So half of the propellers turn one way and half the other, and the twists cancel.",
+      "If a vehicle with four rotors loses one, the twists no longer cancel, and it has no rotor to spare to fix that. It cannot hold its heading, and begins to spin. What remains is to land, or to end the flight.",
+      "Six rotors are more than the minimum. If PX4 is set up for it, it takes the dead motor out of its calculation, and spreads the work over the others.",
+      "The flight controllers do not have to know. They still ask for a turn or for thrust. Only the last stage, which shares this out to the motors, works with a different vehicle now.",
+      "One more motor matters: the one opposite the dead one. Its twist used to cancel the twist of the dead motor, and now nothing holds against it.",
+      "The simple answer is to stop that one too. The remaining four are symmetric again, but a third of the thrust is gone, and the heading can still drift.",
+      "The other answer is to let it turn backwards when needed. Then it twists the vehicle the other way, and the heading can be held. But any motor can be the one that fails, so all six must be able to run in reverse.",
+      "Either way the vehicle has less power in reserve. So fly gently, and land soon."
+     ]
+    },
+    {
+     "question": "Why does PX4 not change its mind during the flight?",
+     "steps": [
+      "Once PX4 has switched off the failed motor, it tells it to do nothing, and the motor draws nothing. Expected and measured current match again. The dead motor looks perfectly healthy.",
+      "If PX4 believed that, it would use the motor again, and the vehicle would lose its balance again. Then it would detect the failure once more, and so on.",
+      "So the verdict stays until the vehicle is disarmed after the flight.",
+      "That has a price. After a false alarm, a healthy motor stays marked as failed for the rest of the flight.",
+      "This is why the limits must fit the vehicle. Limits copied from another one either raise false alarms, or miss real failures.",
+      "A speed controller that goes silent is treated differently. If its reports come back, the motor is used again, because this time there is real news.",
+      "One kind of failure stays invisible: a propeller that slips on its shaft. The motor draws the expected current, but makes no thrust."
+     ]
+    }
+   ],
+   "script": "A drone with six rotors is on its way home, and with a short crack, one propeller is gone. The motor still spins, but it no longer carries anything. Nobody tells the autopilot. How can it find out?\n\nIt looks at the electric current. Each motor has its own electronic speed controller, and a good one reports how much current the motor draws. PX4 knows what it told the motor to do, so it can calculate how much current that should take.\n\nA motor that has lost its propeller has almost nothing to push against, so it draws less current than expected.\n\nEven in a healthy motor, though, the two never match exactly. So PX4 smooths the difference, and it only counts as a failure when it stays outside a band for some time.\n\nHow wide should that band be? Current cannot fall below zero. If a motor should draw eight amperes in hover, a dead one can miss by eight at most.\n\nIn the other direction, there is no such ceiling. When the throttle goes up quickly, a healthy motor draws much more than expected for a moment.\n\nOne band for both directions would have to be wider than those harmless peaks. It could end up wider than eight amperes, and a dead motor would never be noticed. So PX4 uses two bands, one for too little current, and one for too much.\n\nAll this takes time: about a second in practice, for a complete loss. And it is switched off by default, because the limits have to be measured for each vehicle.\n\nSay it worked, and PX4 knows which motor is gone. What it can do now depends on how many are left.\n\nEvery propeller drags on the air, and that twists the vehicle the other way. So half of the propellers turn one way and half the other, and the twists cancel.\n\nIf a vehicle with four rotors loses one, the twists no longer cancel, and it has no rotor to spare to fix that. It cannot hold its heading, and begins to spin. What remains is to land, or to end the flight.\n\nSix rotors are more than the minimum. If PX4 is set up for it, it takes the dead motor out of its calculation, and spreads the work over the others.\n\nThe flight controllers do not have to know. They still ask for a turn, or for thrust. Only the last stage, which shares this out to the motors, works with a different vehicle now.\n\nOne more motor matters: the one opposite the dead one. Its twist used to cancel the twist of the dead motor, and now nothing holds against it.\n\nThe simple answer is to stop that one too. The remaining four are symmetric again. But a third of the thrust is gone, and the heading can still drift.\n\nThe other answer is to let it turn backwards when needed. Then it twists the vehicle the other way, and the heading can be held. But any motor can be the one that fails, so all six must be able to run in reverse.\n\nEither way, the vehicle has less power in reserve. So fly gently, and land soon.\n\nThere is still a trap in this, and it comes from the success itself. What does a motor look like after it has been switched off?\n\nPX4 has told it to do nothing, and it draws nothing. Expected and measured current match again. The dead motor looks perfectly healthy.\n\nIf PX4 believed that, it would use the motor again, and the vehicle would lose its balance again. Then it would detect the failure once more, and so on.\n\nSo the verdict stays until the vehicle is disarmed, after the flight, when the motors are switched off for good.\n\nThat has a price. After a false alarm, a healthy motor stays marked as failed for the rest of the flight.\n\nThis is why the limits must fit the vehicle. Limits copied from another one either raise false alarms, or miss real failures.\n\nA speed controller that goes silent is treated differently. If its reports come back, the motor is used again, because this time there is real news.\n\nAnd one kind of failure stays invisible: a propeller that slips on its shaft. The motor draws the expected current, but makes no thrust.\n\nSo the thing to remember is how indirect all of this is. PX4 never sees a broken propeller. It sees a current that does not fit, and it has to decide, within about a second, whether to believe it."
   }
  ]
 }
