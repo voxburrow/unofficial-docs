@@ -1287,5 +1287,140 @@
    "hash": "4fd738496ab17118",
    "text": "## Loiter/Landing at Destination\n\nUnless executing a mission landing pattern as part of the return mode, the vehicle will arrive at its destination, and rapidly descend to the RTL_DESCEND_ALT altitude (if above that altitude), where it will loiter for RTL_LAND_DELAY before landing.\nIf `RTL_LAND_DELAY=-1` it will loiter indefinitely.\n\nThe default landing configuration is vehicle dependent:\n\n- Multicopters are configured to land without waiting at the descent altitude.\n- Fixed-wing vehicles use a return mode with a mission landing pattern, as this enables automated landing.\n  If not using a mission landing, the default configuration is to loiter indefinitely, so the user can take over and manually land.\n- VTOLs in MC mode fly and land exactly as a multicopter.\n- VTOLs in FW mode head towards the landing point, transition to MC mode, and then land on the destination.\n  If a VTOL approach loiter is defined for a rally point or home location, the vehicle uses that loiter to reach the approach altitude, then flies to the destination before back-transitioning."
   }
+ ],
+ "lessons": [
+  {
+   "id": "kalman-filter",
+   "part": "Knowing where you are",
+   "title": "The Kalman filter",
+   "url": "https://docs.px4.io/main/en/advanced_config/tuning_the_ecl_ekf",
+   "hash": "47db244e516c9b7b",
+   "chapters": [
+    {
+     "question": "Why is no single sensor enough?",
+     "steps": [
+      "A gyroscope measures how fast the vehicle turns, and an accelerometer measures how its speed changes. Neither measures tilt, speed or position directly. Those come from adding up many small readings over time.",
+      "Each reading is slightly wrong in two ways. Noise jumps around zero, so much of it cancels when added up. Bias is a small error that stays on the same side, so adding it up makes it grow.",
+      "Say a gyro has a bias of a tenth of a degree per second. After ten seconds the calculated tilt is wrong by one degree, although the vehicle did not turn.",
+      "An accelerometer at rest also feels the support against gravity. If the calculated tilt is one degree wrong, a little of that is mistaken for sideways acceleration: about 0.17 metres per second squared.",
+      "That false acceleration is added up into speed, and speed into position. If the tilt error stays at one degree, after ten seconds the calculated position is off by almost nine metres, and after a minute by about three hundred.",
+      "A satellite receiver has the opposite character. Each position is off by some amount, but the error does not keep growing with time. In exchange it reports less often, arrives late, and is jumpy from one reading to the next.",
+      "So the two kinds complete each other. The motion sensors are smooth and fast but drift. The position sensors are rough and slow but stay near the truth. A filter is the rule for combining them."
+     ]
+    },
+    {
+     "question": "How does the filter combine a guess with a measurement?",
+     "steps": [
+      "The filter keeps two things: its best estimate, and how unsure it is of that estimate. The second is called the variance. A larger variance means less sure.",
+      "First it predicts. It moves the estimate forward using the motion sensors. Because those are imperfect, each prediction makes the filter less sure, so the variance rises.",
+      "Then a measurement arrives, and the filter compares it with what it predicted. The difference is called the innovation: the part of the measurement that is news.",
+      "The filter does not jump to the measurement. It moves only a fraction of the way. That fraction is the Kalman gain: the filter's own variance, divided by its variance plus the sensor's variance.",
+      "An example with invented numbers. The filter believes the height is 10 metres, with a variance of 1. The barometer says 12, with a variance of 9. The gain is one tenth, so the estimate moves from 10 to 10.2 metres.",
+      "Now let the filter be as unsure as the barometer, with a variance of 9 as well. The same reading has a gain of one half, and the estimate moves from 10 to 11 metres. The sensor did not change. Only the filter's confidence did.",
+      "After the correction the filter is surer than before, so its variance falls. Then the next prediction raises it again. The loop repeats: predict and become less sure, correct and become surer."
+     ]
+    },
+    {
+     "question": "What happens when the filter's confidence is set wrongly?",
+     "steps": [
+      "Two settings decide the gain. Process noise says how quickly the filter loses trust in its own prediction. Observation noise says how little a sensor is trusted.",
+      "If a sensor's noise is set higher, its gain falls, and it has less influence on the estimate.",
+      "If the process noise is set lower, the gain falls too, because the filter stays surer of its prediction. Each measurement moves the estimate less.",
+      "Push this too far one way and the gain comes close to one. The estimate chases every sample, including its noise.",
+      "Push it too far the other way and the gain comes close to zero. The estimate is calm, but it reacts too little to corrections that are right.",
+      "There is no setting that gives both. A smoother estimate is also a slower one.",
+      "So the honest way to tune is to give each sensor the noise it really has, and not to use the numbers as volume knobs."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "what-ekf2-estimates",
+   "part": "Knowing where you are",
+   "title": "What EKF2 estimates",
+   "url": "https://docs.px4.io/main/en/advanced_config/tuning_the_ecl_ekf",
+   "hash": "7bade8b2a7708765",
+   "chapters": [
+    {
+     "question": "What does PX4's filter keep track of, and what drives it?",
+     "steps": [
+      "PX4's navigation filter is called EKF2. The K and F are Kalman filter, and the E is for extended: it handles turning, which is not a straight-line calculation, by treating each small step as if it were straight.",
+      "It estimates attitude, velocity and position. It also estimates things nobody asked for: the bias of the gyro and the accelerometer, the magnetic field of the Earth and of the vehicle itself, the wind, and the height of the ground.",
+      "It needs those extras because they spoil the rest. Before each gyro reading is used, the estimated bias is taken off, so the drift from lesson 1 grows more slowly.",
+      "The gyro and accelerometer have a special role. They only drive the prediction. The filter never treats them as a measurement to compare with.",
+      "Every other sensor corrects. Satellite position, air pressure, compass, airspeed and camera each pull the prediction back toward what they see.",
+      "To start at all, the filter needs three things: the motion sensors, something that gives heading, and something that gives height. With only those it knows its tilt, its heading, its height and its climb rate, but not where it is on the map."
+     ]
+    },
+    {
+     "question": "How can a position sensor correct the tilt?",
+     "steps": [
+      "Nothing on board measures the gyro bias directly while flying. Yet EKF2 finds it, using sensors that only see position and speed.",
+      "It works because errors are linked. If the calculated tilt is wrong, the calculated speed starts to drift in a matching direction, as in lesson 1.",
+      "The filter keeps track of these links. Besides a variance for each value, it stores how the error in one value goes together with the error in another. That is the covariance.",
+      "So when a satellite receiver reports a different speed than predicted, the filter asks what could have caused it. Part of the answer is speed, part is tilt, and part is sensor bias.",
+      "One difference therefore corrects everything linked to it at once: attitude, velocity, position and both biases, each by its own share.",
+      "That is why PX4 estimates all of this in one filter. Attitude gains from every sensor, also from those that never measure attitude.",
+      "The same link can do harm. If a wrong measurement is accepted, it does not only move the position. It can also bend the tilt and the bias."
+     ]
+    },
+    {
+     "question": "Why does the filter work in the past?",
+     "steps": [
+      "Sensors report late, and not equally late. By the time a satellite position arrives, the vehicle has already moved on.",
+      "Comparing an old position with the present prediction would show a difference even if both were right. The filter would then correct an error that does not exist.",
+      "So EKF2 runs slightly in the past. Every sensor's data waits in a buffer, and is used when the filter reaches the moment it was measured.",
+      "But the controllers need to know where the vehicle is now. So a second, simpler filter takes the delayed estimate and carries it forward to the present with the stored motion data.",
+      "The delay must be at least as long as that of the slowest sensor, or its data would arrive too late to be used at the right moment.",
+      "A longer delay than needed has a price: a longer stretch is bridged by motion sensors alone, so the present estimate gets less accurate."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "when-to-trust-a-sensor",
+   "part": "Knowing where you are",
+   "title": "When to trust a sensor",
+   "url": "https://docs.px4.io/main/en/advanced_config/tuning_the_ecl_ekf",
+   "hash": "2d454a64d02773b6",
+   "chapters": [
+    {
+     "question": "How does EKF2 decide to ignore a measurement?",
+     "steps": [
+      "Some measurements are not just noisy but wrong, for example when a satellite signal bounces off a building. Even a small gain would let them pull the estimate away.",
+      "So before using a measurement, EKF2 looks at the innovation: how far is it from the prediction? Every sensor goes through such a check.",
+      "What counts as too far is not a fixed distance. It depends on how unsure the filter is and how noisy the sensor is, added together. If both are sure, a small difference is already suspicious.",
+      "The limit is a number of standard deviations, called the gate. For the barometer the default is five.",
+      "An example: with the default barometer noise of 3.5 metres, and a filter that is sure of its height to about one metre, the barometer must disagree by about 18 metres before it is ignored. The gate stops gross errors, not small ones.",
+      "PX4 logs this as a test ratio. Below one, the measurement is used. Above one, it is rejected.",
+      "So a sensor that drifts away slowly is hard to catch. The estimate follows it a little each time, and the difference may never get large enough to fail the check."
+     ]
+    },
+    {
+     "question": "What if the sensor is right and the filter is wrong?",
+     "steps": [
+      "The check only says that the two disagree. It cannot say which one is wrong.",
+      "Strong vibration is the classic case. It disturbs the accelerometer, so the predicted height runs away. The barometer is right, but it now looks wrong, and it is rejected.",
+      "A distance sensor can be rejected while it works perfectly. Fly up a slope at a constant height above it: the sensor sees no change, while the accelerometer says the vehicle climbs. The sensor is right. The assumption that the ground is flat is wrong.",
+      "Settings can cause it too. If a sensor claims to be more accurate than it is, the gate becomes too narrow, and healthy data is thrown away.",
+      "If it claims to be less accurate than it is, the gate becomes too wide, and bad samples get through.",
+      "So when a sensor is rejected again and again, do not widen the gate first. Ask whether its noise setting is honest, and whether vibration is spoiling the prediction."
+     ]
+    },
+    {
+     "question": "What happens when a sensor stays rejected?",
+     "steps": [
+      "While a sensor is rejected, and nothing else measures the same thing, the filter lives on prediction alone. The estimate drifts, and its variance rises.",
+      "A rising variance also widens the gate. So a healthy sensor can be accepted again by itself, once the filter admits it is unsure enough.",
+      "If that does not happen, the filter does not wait forever. When all height sources have failed for five seconds, it stops correcting gently and resets its height to the sensor it uses as reference.",
+      "If another height sensor still agrees with the filter, the outcome is reversed. The barometer is the odd one out, so it is marked as faulty and the height continues without it.",
+      "For satellite position you choose the behaviour. The automatic mode assumes the signal is usually right, so after a long disagreement it resets to it, if no other position source is in use.",
+      "The other mode, dead reckoning, assumes the signal may be lost or false for a long time. It avoids the reset as long as another source of position or speed is in use, such as airspeed or optical flow.",
+      "Each choice fails in its own way. The automatic mode can jump to a false position. The cautious mode can refuse a true one, if the estimate has drifted too far from it.",
+      "And one case cannot be caught at all. If the satellite position is already false at power-up, there is nothing to compare it with. Then only a person looking at the map can notice."
+     ]
+    }
+   ]
+  }
  ]
 }
