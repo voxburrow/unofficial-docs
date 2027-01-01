@@ -1,0 +1,85 @@
+id = "px4"
+title = "PX4"
+lang = "en"
+skip = "see also|further|example|testing|adding|listing|uorb top|recommend|images|contribut|how do i use|video|test new|plotting|setting the|setting up|sd cards|buzzer|^leds|^parameters|developer resources|ROS 2 User"
+
+[source]
+repo = "PX4/PX4-Autopilot"
+commit = "217bd04ff354eb02dfa80b042bfdf2d1a2a6ed53"
+path = "docs/en"
+url = "https://docs.px4.io/main/en/{page}"
+
+[licence]
+id = "CC-BY-4.0"
+url = "https://creativecommons.org/licenses/by/4.0/"
+credit = "PX4 Guide, PX4 contributors"
+changes = "Split into sections; code, tables, images and links removed"
+
+[[parts]]
+title = "Foundations"
+pages = [
+  "getting_started/px4_basic_concepts",
+  "concept/px4_systems_architecture",
+  "concept/architecture",
+]
+
+[[parts]]
+title = "Inside the software"
+pages = [
+  "middleware/uorb",
+  { path = "middleware/drivers", keep = "core architecture|device ids" },
+  { path = "mavlink/index", keep = "overview|px4 and" },
+  { path = "middleware/uxrce_dds", keep = "^architecture" },
+]
+
+[[parts]]
+title = "Sensing"
+pages = [
+  "sensor/accelerometer",
+  "sensor/gyroscope",
+  { path = "sensor/barometer", keep = "auto-calibration" },
+  "advanced_config/static_pressure_buildup",
+  "config_fw/airspeed_scale_handling",
+]
+
+[[parts]]
+title = "Knowing where you are"
+pages = [
+  "advanced_config/tuning_the_ecl_ekf",
+  "advanced_config/gnss_degraded_or_denied_flight",
+]
+
+[[parts]]
+title = "Control"
+pages = [
+  "flight_stack/controller_diagrams",
+  "concept/control_allocation",
+  { path = "config_mc/filter_tuning", keep = "latency|^filters" },
+  "config_mc/mc_trajectory_tuning",
+  "features_mc/gain_compression",
+]
+
+[[parts]]
+title = "Flight modes"
+pages = [
+  "concept/flight_modes",
+  "concept/flight_tasks",
+  "flight_modes_mc/acro",
+  "flight_modes_mc/manual_stabilized",
+  "flight_modes_mc/altitude",
+  "flight_modes_mc/position",
+  { path = "flight_modes/offboard", keep = "summary|^description" },
+  { path = "computer_vision/collision_prevention", keep = "overview|algorithm" },
+  { path = "advanced_features/precland", keep = "overview|principles" },
+]
+
+[[parts]]
+title = "When things go wrong"
+pages = [
+  { path = "config/safety", keep = "actions|battery|control loss|position estimation|quad-chute|failure detector" },
+  { path = "advanced_config/land_detector", keep = "configuration|auto-disarming" },
+  { path = "config/motor_failure_detection", keep = "how detection|failure action|limitations" },
+  "config/motor_failure_recovery",
+  { path = "advanced_config/flight_termination", keep = "overview" },
+  { path = "flight_modes/return", keep = "overview|geofence|minimum|loiter" },
+]
