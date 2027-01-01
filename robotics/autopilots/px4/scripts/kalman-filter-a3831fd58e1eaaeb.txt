@@ -1,0 +1,45 @@
+Let's start right in the middle of a flight. To understand how PX4 makes decisions, we need to see why no single sensor is enough.
+
+A gyroscope measures how fast the vehicle turns. An accelerometer measures how its speed changes. But neither of these devices measures tilt, speed, or position directly. Instead, we get those values by adding up many small readings from these sensors over time.
+
+Now, every reading is slightly wrong in two ways. There is noise, which jumps around zero so much of it cancels out when we add the readings up. And then there is bias, which is a small error that stays consistently on the same side. When we add bias up over time, that error keeps growing.
+
+For example, say a gyro has a bias of a tenth of a degree per second. After ten seconds, the calculated tilt is wrong by a whole degree, even though the vehicle did not actually turn.
+
+This is a problem for the accelerometer at rest as well. Because it still feels the support against gravity, if we have that one degree tilt error, a little bit of that is mistaken for sideways acceleration: about 0.17 metres per second squared.
+
+That false acceleration is added up into speed, and speed into position. If that tilt error stays at one degree, after ten seconds the calculated position is off by almost nine metres, and after a minute by about three hundred.
+
+A satellite receiver, or a position sensor, has the opposite character. Each position is off by some amount, but the error does not keep growing with time. However, it reports less often, it arrives late, and it is jumpy from one reading to the next.
+
+So the two kinds of sensors complete each other. The motion sensors—the gyros and accelerometers—are smooth and fast but they drift. The position sensors—like the satellite receiver—are rough and slow, but they stay near the truth.
+
+A filter is the rule for combining all of this information.
+
+The filter keeps two things: its best estimate, and how unsure it is of that estimate. That second measure is called the variance, and a larger variance means less sure.
+
+First, it predicts. It moves the estimate forward using the motion sensors we discussed. Because those sensors are imperfect, each prediction makes the filter less sure, so the variance rises.
+
+Then a measurement arrives, and the filter compares it with what it predicted. The difference between those two values is called the innovation: the part of the measurement that is actually new information.
+
+The filter does not simply jump to the new measurement. It moves only a fraction of the way. This fraction is called the Kalman gain, which is calculated by taking the filter's own variance, and dividing it by the filter's variance plus the sensor's variance.
+
+To give you an example with invented numbers, the filter believes the height is 10 metres, with a variance of 1. The barometer then says the height is 12, with a variance of 9. The gain is one tenth, so the estimate moves from 10 to 10.2 metres.
+
+Now let's change the confidence. Suppose the filter is as unsure as the barometer, with a variance of 9 as well. Using the same reading, the gain is one half, and the estimate moves from 10 to 11 metres. The sensor did not change, only the filter's confidence did.
+
+After that correction, the filter is surer than before, so its variance falls. But then the next prediction raises it again. The loop repeats: predict and become less sure, correct and become surer.
+
+The relationship between prediction and measurement is governed by two specific settings. These are the process noise, which says how quickly the filter loses trust in its own internal prediction, and the observation noise, which dictates how much you trust the sensor readings.
+
+If you set the sensor's noise higher than it truly is, the gain will fall, meaning that sensor will have less influence over the final estimate.
+
+Conversely, if you set the process noise lower than it should be, the gain will also fall. This happens because the filter is staying surer of its own prediction, so each incoming measurement will move the estimate less.
+
+Now, imagine you trust your prediction far too little. In this scenario, the gain comes close to one, and the estimate will chase every single sensor sample, including all the noise along with it.
+
+If you push that setting too far in the opposite direction—if you trust your prediction far too much—the gain comes close to zero. While the estimate remains calm, it will react too little to corrections, even when those corrections are completely accurate.
+
+There is simply no setting that allows you to have both the smoothest estimate and the fastest response simultaneously. In fact, a smoother estimate will always be a slower one.
+
+Ultimately, the honest way to tune this filter is to give each sensor the exact noise level it truly possesses, rather than using those numbers as mere volume knobs.

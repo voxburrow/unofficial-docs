@@ -1,0 +1,43 @@
+Some measurements are not just noisy, they can be fundamentally wrong. For instance, imagine a satellite signal bouncing off a nearby building. Even a very small input from that bad measurement could pull the overall drone estimate significantly away from reality.
+
+So, before EKF2—which is the core sensor fusion algorithm in PX4—uses any measurement, it looks at something called the innovation. The innovation is simply how far the sensor's report deviates from what the filter predicted the measurement should be. Every sensor in the system goes through this check.
+
+What qualifies as "too far" isn't a single fixed distance. Instead, it depends on two things, added together: how unsure the filter itself is about its current state, and how noisy that specific sensor is known to be. If both the filter and the sensor are very sure of their respective readings, then even a small difference between them can be considered suspicious.
+
+The technical limit for how suspicious we allow a difference to be is set by a number of standard deviations, which is what we call the gate. For example, the default gate for the barometer is set at five.
+
+To give you a sense of scale, let’s look at an example. If the default barometer noise is three and a half metres, and the filter itself is quite sure of its height to about one metre, the barometer would have to disagree by roughly eighteen metres before the gate triggers and ignores the reading. The primary job of this gate is to stop gross errors, not subtle or small ones.
+
+PX4 doesn't just silently discard the bad data; it logs this rejection as a test ratio. If that ratio is below one, the measurement is considered good and is used. If it rises above one, the measurement is rejected.
+
+This leaves us with a challenge. If a sensor doesn't experience a sudden, massive error, but instead drifts away very slowly over time, it is quite hard to catch. In that scenario, the filter continues to follow the drift a little bit with each passing measurement, and the difference between the sensor and the prediction may never get large enough to fail the gate check.
+
+The check only says that the predicted value and the sensor measurement disagree. It does not give us any information about which of the two is wrong.
+
+A classic case for this happens with strong vibration. These vibrations disturb the accelerometer, which means the filter's prediction of height runs away. The barometer is right, but since it now looks wrong relative to that running estimate, it is rejected.
+
+You can also run into this with a distance sensor that is working perfectly. For example, if you fly up a slope while maintaining a constant height above it, the sensor will see no change, but the accelerometer will say that the vehicle is climbing. The sensor is right, but the assumption that the ground is flat is wrong.
+
+Settings can also cause this issue. If a sensor claims to be more accurate than it actually is, the gate becomes too narrow, and healthy data is thrown away.
+
+On the other hand, if it claims to be less accurate than it is, the gate becomes too wide, and bad samples get through without being caught.
+
+So, when a sensor is rejected again and again, do not widen the gate as your first fix. Instead, ask whether the sensor's noise setting is honest and whether vibration is spoiling the prediction.
+
+While a sensor is rejected, and no other sensor is measuring the same thing, the filter continues running using only its internal predictions. Because it isn't being corrected by new data, the estimated value will begin to drift and its variance, which represents how unsure the filter is of its state, will start to rise.
+
+As the variance climbs, this automatically causes the rejection gate—the threshold used to ignore noise and errors—to widen. This means that a healthy sensor might eventually be accepted again on its own, once the filter has admitted it isn't as certain of its predicted state as it used to be.
+
+However, if this widening doesn't happen, and all height sources have failed for five seconds, the filter stops its gentle correction process and will reset its height estimate back to the reading provided by the sensor it uses as its primary reference.
+
+In a different scenario, if another height sensor still manages to agree with the filter's current estimate, the system can conclude that the barometer is the odd one out and is marked as faulty, allowing the flight to continue without relying on that specific barometer.
+
+For satellite position, you can choose how the system manages disagreements. In the automatic mode, the filter assumes the satellite signal is usually reliable. Therefore, after a long period of disagreement, it will reset its estimate to the satellite position, provided no other position source is currently active.
+
+The other option, called dead reckoning, assumes that the signal may be lost or false for a long time. This mode avoids the automatic reset as long as another source of position or speed is in use, such as airspeed data or optical flow.
+
+Each mode of operation fails in its own way. The automatic mode might jump to a completely false position, whereas the more cautious mode can refuse a true position if the filter's internal estimate has drifted too far from it.
+
+And one important case cannot be caught at all. If the satellite position is already false when the system powers up, there is nothing for the filter to compare it with. In that case, only a person looking at the map or flight data can notice the error.
+
+The ultimate lesson here is that relying on automated failure-handling mechanisms doesn't mean the system is infallible; there are blind spots, especially when bad data comes in before the filter even starts.

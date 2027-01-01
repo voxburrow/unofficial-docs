@@ -1,0 +1,41 @@
+So, to understand how PX4 operates, we have to look at its navigation filter, which is called EKF2. 
+
+The K and F stand for Kalman filter, and the E stands for extended. This extended part means it's designed to handle things like turning, which isn't a straight line calculation, by treating every single small step as if it were straight.
+
+This filter doesn't just track its current attitude, which is how the drone knows how it's tilted, its velocity, or its position. It also tracks other things that aren't always obvious, like the bias of the gyro and the accelerometer, the magnetic field both from the Earth and from the vehicle itself, wind, and even the height of the ground.
+
+It keeps all those extras because they tend to spoil the rest of the calculation. For instance, before every reading from the gyro—which is a sensor that measures rotation—the filter takes away that estimated bias, which is a constant error, so the drift from our initial calculations doesn't grow as quickly.
+
+Now, the gyro and the accelerometer play a very special role. They only drive the prediction. The filter never treats them as a measurement to compare with.
+
+Every other sensor acts as a correction. The satellite position, the air pressure, the compass, the airspeed, and even the camera—each of these pull the overall prediction back toward what they actually see.
+
+To start at all, the filter requires three things: the motion sensors, something that gives heading, and something that gives height. With only those inputs, it knows its tilt, its heading, its height, and its climb rate, but it doesn't know where it is on the map.
+
+Nothing on board measures the gyro bias directly while flying. Yet EKF2, which is the extended Kalman filter we’ve been discussing, can find it using sensors that only see position and speed.
+
+This works because errors are linked. If the calculated tilt is wrong, the calculated speed starts to drift in a matching direction.
+
+The filter keeps track of these links. Besides a variance for each value—which is a measure of uncertainty—it stores how the error in one value goes together with the error in another. That connection is called the covariance.
+
+So when a satellite receiver reports a different speed than predicted, the filter asks what could have caused it. Part of the answer is the speed itself, part is tilt, and part is sensor bias.
+
+One difference therefore corrects everything linked to it at once: attitude, velocity, position, and both biases, each by its own share.
+
+That is why PX4 estimates all of this in one filter. Attitude gains from every sensor, also from those that never measure attitude directly.
+
+However, the same link can do harm. If a wrong measurement is accepted, it does not only move the position; it can also bend the tilt and the bias.
+
+Sensors report their data late, and they all report at different times.
+
+By the time a satellite position arrives, the vehicle has already moved on from that point.
+
+If the filter compared that old position to its present prediction, it would see a difference even if both readings were actually correct. The filter would then wastefully try to correct an error that doesn't actually exist.
+
+Because of this, EKF2 has to run slightly in the past. Every piece of sensor data is held in a buffer, which is just a temporary storage area for data, and is only used when the filter reaches the exact moment it was measured.
+
+However, the flight controllers need to know where the vehicle is right now. To solve this, a second, simpler filter takes that delayed estimate and carries it forward to the present moment, using the stored motion data along the way.
+
+This required delay must be at least as long as the delay of the slowest sensor. If the delay was any less, that slow sensor's data would arrive too late to be used at the correct point in time.
+
+The catch is that if you choose a delay longer than is strictly needed, you pay a price. A longer stretch of flight must then be bridged by motion sensors alone, which means the present estimate gets less accurate.
