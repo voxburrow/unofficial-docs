@@ -14,6 +14,7 @@ documentation with [kbbaker](https://github.com/voxburrow/kbbaker).
     category/topic/name/
       recipe.toml   which pages, in what order, from which commit
       words.txt     pronunciations (optional)
+      chains.md     lessons, as steps with their sources (optional)
       pack.json     the result; do not edit by hand
 
 Each knowledge base keeps the licence of the documentation it comes from. The credit, source commit and list of changes
