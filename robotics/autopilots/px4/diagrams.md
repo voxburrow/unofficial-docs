@@ -7,42 +7,25 @@ the description where the guide has the picture. Each heading is the picture's f
 
 ```mermaid
 flowchart TD
-  subgraph Drivers
-    IMU[IMU drivers]
-    GPS[GPS, optical flow, distance]
-    RCIN[RC input]
-  end
-  subgraph Outside
-    MAV[MAVLink]
-    DDS[uXRCE-DDS]
-  end
-  subgraph Storage
-    DB[(Missions, geofence)]
-    PARAM[(Parameters)]
-    LOG[Logging]
-  end
-  BUS{{uORB message bus}}
+  DDS[uXRCE-DDS] <--> BUS{{uORB message bus, connects all modules}}
+  BUS <--> PARAM[(Parameters)]
+  BUS --> LOG[Logging]
+  IMU[IMU drivers] -- raw IMU data --> HUB
+  GPS[GPS, optical flow, distance] --> EST
+  RCIN[RC input] --> RC
+  MAV[MAVLink] <--> DB[(Missions, geofence)] & CMD
   subgraph Flight control
-    HUB[Sensors hub]
-    EST[Position and attitude estimator]
-    RC[RC handling]
-    CMD[State machine: commander]
-    NAV[Autonomous flight: navigator]
-    POS[Position controller]
-    ATT[Attitude and rate controller]
-    ALLOC[Control allocation]
-    OUT[Output driver]
+    HUB[Sensors hub] -- IMU data, airspeed --> EST[Position and attitude estimator]
+    RC[RC handling] --> CMD[State machine: commander] & POS & ATT
+    CMD --> NAV[Autonomous flight: navigator] & POS & ATT
+    EST --> NAV & POS & ATT
+    NAV -- position setpoints --> POS[Position controller]
+    POS -- attitude setpoints --> ATT[Attitude and rate controller]
+    ATT -- thrust and torque setpoints --> ALLOC[Control allocation]
+    ALLOC -- motor and servo setpoints --> OUT[Output driver]
   end
-  IMU -- raw IMU data --> HUB -- IMU data, airspeed --> EST
-  GPS --> EST
-  IMU -- gyro data --> ATT
-  RCIN --> RC
-  RC --> CMD & POS & ATT
-  MAV <--> DB & CMD
   DB --> NAV
-  CMD --> NAV & POS & ATT
-  EST --> NAV & POS & ATT
-  NAV -- position setpoints --> POS -- attitude setpoints --> ATT -- thrust and torque setpoints --> ALLOC -- motor and servo setpoints --> OUT
+  IMU -- gyro data --> ATT
 ```
 
 The diagram shows the modules and how data moves between them.

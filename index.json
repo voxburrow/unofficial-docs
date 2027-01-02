@@ -6,8 +6,8 @@
    "about": "Autopilot software for drones",
    "schema": 1,
    "path": "robotics/autopilots/px4",
-   "episodes": 143,
-   "bytes": 389253
+   "episodes": 150,
+   "bytes": 500950
   }
  ]
 }
