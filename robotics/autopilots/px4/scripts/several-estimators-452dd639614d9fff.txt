@@ -1,0 +1,51 @@
+A drone hovers calmly. Then its gyro starts to report a slow turn that is not happening. The sensor is not broken in any obvious way. It still sends its numbers, on time, and they look quite normal. Who on board could notice that they are wrong?
+
+Many autopilots carry two or three sets of motion sensors. One set, a gyro and an accelerometer together, is called an IMU. So there is often a healthy one right next to the bad one.
+
+But with a single filter, PX4 chooses one of them before the data reaches the filter.
+
+That helps when a sensor goes silent. It does not help when a sensor keeps talking, but tells the filter something badly wrong.
+
+The filter cannot see this from the inside. The motion sensors drive its prediction. If the prediction runs away, every other sensor seems to be wrong, and there is no second prediction to compare with.
+
+So PX4 can run several complete filters side by side, each with its own combination of sensors. Two IMUs and two compasses make four filters.
+
+Now a bad sensor only spoils the filters that use it. If one of the two IMUs fails, two filters go wrong, and the other two carry on.
+
+The price is computing power, and not every autopilot has enough to spare. So it depends on the board whether one filter runs, or several.
+
+Say four are running, and they begin to disagree. Two say the vehicle is level, and two say it is tilting. Counting votes will not help here. So how does PX4 find out who is right?
+
+Nobody on board knows the truth. But each filter knows how well its predictions fit the other sensors. That is the test ratio, which you have met before. The smaller it is, the better the fit.
+
+A small program, the selector, turns the ratios for speed, position and height into one score for each filter. A filter with a lower score is more believable.
+
+That takes time, though. A wrong turning speed first has to become a wrong tilt, and then a wrong speed, before the score shows it.
+
+So PX4 also compares the motion sensors directly with each other. Small differences are normal. Only what goes beyond them is added up over time, until it is too much.
+
+With two sensors, a difference shows that one of them is wrong, but not which. Each is equally far from the other.
+
+With three, two still agree, and the odd one out is found. Every filter that uses it is declared unhealthy at once.
+
+With only two, the scores have to decide. PX4 then reacts to smaller differences between the filters than it usually would.
+
+So the selector has made up its mind, and another filter should take over, in the middle of the flight. That is a delicate moment.
+
+Only one filter is in charge at a time. Two healthy filters never agree exactly, so at a switch, the position jumps by a little, although the vehicle did not move.
+
+Without care, the vehicle would rush to make up for that jump. So the controller learns how large the jump was, and moves its target by the same amount. The vehicle stays where it is.
+
+Changing back and forth over small differences would be pointless. As long as the filter in charge is healthy, another one must be clearly better, and normally ten seconds must have passed since the last switch.
+
+If the filter in charge is unhealthy, there is no such waiting. PX4 takes one that looks good, and prefers one that uses a different IMU.
+
+But suppose the others look bad as well. Then PX4 holds on to the present one for up to five seconds, as long as it still reports. The fault may pass, and a switch could make things worse.
+
+All this is a strong protection, but it has a clear border. What stays unprotected is everything the filters share.
+
+They all use the same satellite position. If it is false, it misleads all of them in the same way, and they agree with each other.
+
+Strong vibration is similar. It shakes all the motion sensors of an autopilot at the same time, so a second filter is no replacement for a good mount.
+
+Here is the idea to take with you. Several filters protect you from a sensor that is wrong alone. They cannot protect you from a mistake that all of them make together. When everyone on board agrees, that is a good sign, but it is not proof.

@@ -587,3 +587,139 @@ Page: config/motor_failure_detection
    - general, for the reason
 7. One kind of failure stays invisible: a propeller that slips on its shaft. The motor draws the expected current, but makes no thrust.
    - docs `docs/en/config/motor_failure_detection.md`: "A motor that draws the expected current but produces no thrust, such as one with a slipping propeller adapter, is not detected."
+
+---
+
+## Lesson 10. Flying through GPS loss
+
+Id: flying-through-gps-loss
+Part: Knowing where you are
+Page: advanced_config/gnss_degraded_or_denied_flight
+
+Needs: lessons 1 and 3
+
+### 10a. What is left when the satellites are gone?
+
+1. Without satellites, the motion sensors carry on, but small errors grow quickly. With a tilt error of one degree, the calculated position is off by about two metres after five seconds, and by about three hundred after a minute.
+   - general, arithmetic
+2. So PX4 only trusts them alone for a short time. By default, after five seconds without any other help, it declares its horizontal position invalid.
+   - code `src/modules/ekf2/module.yaml`: "before the EKF will report the horizontal nav solution as invalid"
+3. A sensor that measures speed changes the picture. If the speed is wrong by a tenth of a metre per second, the position is off by only six metres after a minute.
+   - general, arithmetic
+4. On a multicopter that can be optical flow: a camera that looks down and watches how the ground moves past. It also needs to know how far away the ground is, because near ground seems to move faster than far ground.
+   - docs `docs/en/advanced_config/gnss_degraded_or_denied_flight.md`: "the vehicle must have an alternative source of position or velocity information, such as an Optical Flow sensor"
+   - general, for how it works
+5. A plane can use its airspeed. It measures how fast it moves through the air, assumes that it hardly slides sideways, and adds the wind that the filter has estimated. That gives the speed over the ground.
+   - code `src/modules/ekf2/EKF/ekf_helper.cpp`: "no other aiding but air data"
+   - general, for how it works
+6. But once the satellites are gone, nothing shows that the wind has changed. If it changes by two metres per second, the position is off by 120 metres after a minute.
+   - general, arithmetic
+7. So a speed sensor slows the drift, but does not stop it. Navigating like this, from speed and time, is called dead reckoning.
+   - general
+
+### 10b. What does PX4 do when it no longer knows where it is?
+
+1. PX4 does not only give up when the help stops. A hovering vehicle also loses its position when the filter becomes too unsure of it. By default it needs an accuracy of five metres to begin with, and once it has that, it may get two and a half times worse.
+   - code `src/modules/commander/commander_params.yaml`: "factor of 2.5 applied (threshold for invalidation 2.5 times the one for validation)"
+2. There are two limits for a reason. With only one, an estimate close to it would count as valid and invalid in turns.
+   - general
+3. If a pilot is flying in position mode, PX4 switches to altitude mode. It still holds the height, but the vehicle drifts with the wind, and the pilot has to correct that.
+   - docs `docs/en/config/safety.md`: "will switch to [Altitude mode](../flight_modes_mc/altitude.md) if a height estimate is available"
+   - general, for the drift
+4. On a mission there may be no pilot. Then PX4 tries the best thing that is still possible. Returning home needs a position on the map. Landing in a controlled way needs at least a position relative to the start.
+   - docs `docs/en/config/safety.md`: "(needs a valid global position and home position)"
+   - docs `docs/en/config/safety.md`: "(needs a local position estimate)"
+5. If a multicopter has neither, it descends. It stays level and comes down, but does not control where, so it drifts with the wind.
+   - docs `docs/en/flight_modes_mc/descend.md`: "does not control its horizontal position, so it drifts with the wind"
+6. A plane cannot stop and wait. So it first circles at the same height for a while, with its wings tilted by a fixed angle, and only then descends. That gives the satellites time to come back.
+   - docs `docs/en/config/safety.md`: "circling with a constant roll angle"
+   - general, for the reason
+7. The pattern is always the same: each fallback needs to know less than the one before, and can do less.
+   - general
+
+### 10c. What happens when the satellites come back?
+
+1. The signal is not used at once. It first has to pass the quality checks, and the estimate has drifted in the meantime. So the two now disagree about where the vehicle is.
+   - docs `docs/en/advanced_config/gnss_degraded_or_denied_flight.md`: "When GNSS is recovered it will be fused with other measurements when tests indicate it can be trusted."
+2. In the automatic mode from lesson 3, the satellites win, unless another position source is in use. A small gap is closed gently. If the gap is too large for that, the estimate jumps to where they say the vehicle is.
+   - code `src/modules/ekf2/EKF/aid_sources/gnss/gps_control.cpp`: "Start fusing the data without reset if possible to avoid disturbing the filter"
+   - docs `docs/en/advanced_config/tuning_the_ecl_ekf.md`: "Vehicle will reset to GNSS measurements."
+3. In the dead reckoning mode, the size of the gap decides, as long as another sensor helps. If the two are close enough, the satellites are used again. If they are too far apart, PX4 marks the satellite position as faulty.
+   - docs `docs/en/advanced_config/tuning_the_ecl_ekf.md`: "If estimated position/altitude is close enough to measurements, fusion resumes; if too far apart, data gets labeled as faulty."
+4. Neither is right everywhere. After a short gap in open sky, you want the jump, because the satellites are right. Near a jammer or a false signal, you do not, because a deceived receiver can look perfectly healthy.
+   - docs `docs/en/advanced_config/gnss_degraded_or_denied_flight.md`: "Flying in open sky with reliable GNSS throughout the mission."
+   - general, for the false signal
+5. Even a true position can come as a jolt. If the estimate has drifted, the vehicle may move abruptly to correct it.
+   - docs `docs/en/advanced_config/gnss_degraded_or_denied_flight.md`: "This may cause jerky movements in position controlled modes if the estimate has drifted."
+6. Dead reckoning also needs a beginning. The mode requires good satellites before takeoff, so it helps under a bridge or on the way into a building, but not in a flight that starts indoors.
+   - docs `docs/en/advanced_config/gnss_degraded_or_denied_flight.md`: "it is not suitable for pure-indoor use, as a GNSS signal is required before arming"
+7. PX4's own guide calls this mode new, and says it has seen little testing in real flights. So try it first over an open field, where a pilot can take over.
+   - docs `docs/en/advanced_config/gnss_degraded_or_denied_flight.md`: "This is a new feature with limited real-world testing."
+   - general, for the advice
+
+---
+
+## Lesson 11. Several estimators at once
+
+Id: several-estimators
+Part: Knowing where you are
+Page: advanced_config/tuning_the_ecl_ekf
+
+Needs: lessons 2 and 3
+
+### 11a. Which faults can a single filter not survive?
+
+1. Many autopilots carry two or three sets of motion sensors. One set, a gyro and an accelerometer together, is called an IMU.
+   - general
+2. With a single filter, PX4 chooses one of them before the data reaches the filter.
+   - docs `docs/en/advanced_config/tuning_the_ecl_ekf.md`: "sensor selection and failover is performed before data is received by the EKF"
+3. That helps when a sensor goes silent. It does not help when a sensor keeps talking, but tells the filter something badly wrong.
+   - docs `docs/en/advanced_config/tuning_the_ecl_ekf.md`: "does not protect against the sensor providing inaccurate data that exceeds the ability of the EKF and control loops to compensate"
+4. The filter cannot see this from the inside. The motion sensors drive its prediction. If the prediction runs away, every other sensor seems to be wrong, as in lesson 3, and there is no second prediction to compare with.
+   - general, follows from lessons 2 and 3
+5. So PX4 can run several complete filters side by side, each with its own combination of sensors. Two IMUs and two compasses make four filters.
+   - docs `docs/en/advanced_config/tuning_the_ecl_ekf.md`: "could run with EKF2_MULTI_IMU = 2 and EKF2_MULTI_MAG = 2 for a total of 4 EKF instances"
+6. Now a bad sensor only spoils the filters that use it. If one of the two IMUs fails, two filters go wrong, and the other two carry on.
+   - general, follows from step 5
+7. The price is computing power, and not every autopilot has enough to spare. So it depends on the board whether one filter runs or several.
+   - docs `docs/en/advanced_config/tuning_the_ecl_ekf.md`: "In practice this is limited by available computing resources."
+   - code `boards/px4/fmu-v5x/init/rc.board_defaults`: "Single EKF: Skynode too loaded for the F7-default 3x Multi-EKF"
+
+### 11b. How does PX4 find out which filter is right?
+
+1. Nobody on board knows the truth. But each filter knows how well its predictions fit the other sensors. That is the test ratio from lesson 3: the smaller, the better the fit.
+   - docs `docs/en/advanced_config/tuning_the_ecl_ekf.md`: "By comparing the internal consistency of each EKF instance"
+   - general
+2. A small program, the selector, turns the ratios for speed, position and height into one score for each filter. A filter with a lower score is more believable.
+   - code `src/modules/ekf2/EKF2Selector.cpp`: "fmaxf(0.5f * (status.vel_test_ratio + status.pos_test_ratio), status.hgt_test_ratio)"
+3. That takes time, though. A wrong turning speed first has to become a wrong tilt, and then a wrong speed, before the score shows it.
+   - general
+4. So PX4 also compares the motion sensors directly with each other. Small differences are normal. Only what goes beyond them is added up over time, until it is too much.
+   - code `src/modules/sensors/SensorInconsistencyCusum.hpp`: "inconsistency above a deadband is integrated over"
+5. With two sensors, a difference shows that one of them is wrong, but not which. Each is equally far from the other.
+   - code `src/modules/sensors/SensorInconsistencyCusum.hpp`: "two sensors deviate equally from their mean, a third one is needed to tell which one is off"
+6. With three, two still agree, and the odd one out is found. Every filter that uses it is declared unhealthy at once.
+   - code `src/modules/ekf2/EKF2Selector.cpp`: "if the gyro used by the EKF is faulty, declare the EKF unhealthy without delay"
+7. With only two, the scores have to decide. PX4 then reacts to smaller differences between the filters than it usually would.
+   - code `src/modules/ekf2/EKF2Selector.cpp`: "without knowing which IMU is off, the innovations are all that is left to tell the instances apart"
+   - code `src/modules/ekf2/EKF2Selector.cpp`: "unattributed_imu_fault ? 0.0f : fmaxf(_param_ekf2_sel_err_red.get(), 0.05f)"
+
+### 11c. What happens during a switch, and what stays unprotected?
+
+1. Only one filter is in charge at a time. Two healthy filters never agree exactly, so at a switch the position jumps by a little, although the vehicle did not move.
+   - general
+2. Without care, the vehicle would rush to make up for that jump. So the controller learns how large the jump was, and moves its target by the same amount. The vehicle stays where it is.
+   - code `src/modules/mc_pos_control/MulticopterPositionControl.cpp`: "setpoint_to_adjust.position[0] += vehicle_local_position.delta_xy[0]"
+3. Changing back and forth over small differences would be pointless. As long as the filter in charge is healthy, another one must be clearly better, and normally ten seconds must have passed since the last switch.
+   - code `src/modules/ekf2/EKF2Selector.cpp`: "if this instance has a significantly lower relative error to the active primary"
+   - code `src/modules/ekf2/EKF2Selector.cpp`: "now > _last_instance_change + 10_s"
+4. If the filter in charge is unhealthy, there is no such waiting. PX4 takes one that looks good, and prefers one that uses a different IMU.
+   - code `src/modules/ekf2/EKF2Selector.cpp`: "prefer candidates without a sustained warning, different IMU first"
+5. Suppose the others look bad as well. Then PX4 holds on to the present one for up to five seconds, as long as it still reports, because the fault may pass, and a switch could make things worse.
+   - code `src/modules/ekf2/EKF2Selector.cpp`: "ride out brief primary faults instead of switching to a diverged instance"
+   - code `src/modules/ekf2/EKF2Selector.hpp`: "kWarnedFallbackDelay{5_s}"
+6. What stays unprotected is everything the filters share. They all use the same satellite position. If it is false, it misleads all of them in the same way, and they agree with each other.
+   - docs `docs/en/advanced_config/tuning_the_ecl_ekf.md`: "PX4 uses the data from one of them at a time"
+   - general, for the consequence
+7. Strong vibration is similar. It shakes all the motion sensors of an autopilot at the same time, so a second filter is no replacement for a good mount.
+   - general

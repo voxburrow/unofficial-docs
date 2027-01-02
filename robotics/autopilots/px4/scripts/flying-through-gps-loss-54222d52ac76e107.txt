@@ -1,0 +1,49 @@
+A drone follows its route along a river, and flies under a wide concrete bridge. From one moment to the next, the satellites are gone. The motors run, the vehicle moves on, and the autopilot has to answer a simple question: where am I now?
+
+Without satellites, the motion sensors carry on. But you remember how quickly their small errors grow. With a tilt error of one degree, the calculated position is off by about two metres after five seconds, and by about three hundred after a minute.
+
+So PX4 only trusts them alone for a short time. By default, after five seconds without any other help, it declares its horizontal position invalid.
+
+A sensor that measures speed changes the picture. If the speed is wrong by a tenth of a metre per second, the position is off by only six metres after a minute.
+
+On a multicopter, that can be optical flow: a camera that looks down, and watches how the ground moves past. It also needs to know how far away the ground is, because near ground seems to move faster than far ground.
+
+A plane can use its airspeed. It measures how fast it moves through the air, assumes that it hardly slides sideways, and adds the wind that the filter has estimated. That gives the speed over the ground.
+
+But once the satellites are gone, nothing shows that the wind has changed. If it changes by two metres per second, the position is off by 120 metres after a minute.
+
+So a speed sensor slows the drift, but does not stop it. Navigating like this, from speed and time, is called dead reckoning.
+
+Sooner or later, then, the vehicle may have to admit that it is lost. What does it do then?
+
+First, a word on when that happens. PX4 does not only give up when the help stops. A hovering vehicle also loses its position when the filter becomes too unsure of it. By default, it needs an accuracy of five metres to begin with, and once it has that, it may get two and a half times worse.
+
+There are two limits for a reason. With only one, an estimate close to it would count as valid and invalid in turns.
+
+Now say a pilot is flying in position mode, the mode that holds the vehicle in place. PX4 switches to altitude mode. It still holds the height, but the vehicle drifts with the wind, and the pilot has to correct that.
+
+On a mission, there may be no pilot. Then PX4 tries the best thing that is still possible. Returning home needs a position on the map. Landing in a controlled way needs at least a position relative to the start.
+
+If a multicopter has neither, it descends. It stays level and comes down, but does not control where, so it drifts with the wind.
+
+A plane cannot stop and wait. So it first circles at the same height for a while, with its wings tilted by a fixed angle, and only then descends. That gives the satellites time to come back.
+
+The pattern is always the same. Each fallback needs to know less than the one before, and can do less.
+
+But our drone under the bridge may be luckier. A few seconds later it comes out on the other side, and the satellites are back. That sounds like the end of the problem. It is not quite.
+
+The signal is not used at once. It first has to pass the quality checks, and the estimate has drifted in the meantime. So the two now disagree about where the vehicle is.
+
+In the automatic mode, which you know from the lesson on trusting a sensor, the satellites win, unless another position source is in use. A small gap is closed gently. If the gap is too large for that, the estimate jumps to where the satellites say the vehicle is.
+
+In the dead reckoning mode, the size of the gap decides, as long as another sensor helps. If the two are close enough, the satellites are used again. If they are too far apart, PX4 marks the satellite position as faulty.
+
+Neither is right everywhere. After a short gap in open sky, you want the jump, because the satellites are right. Near a jammer or a false signal, you do not, because a deceived receiver can look perfectly healthy.
+
+Even a true position can come as a jolt. If the estimate has drifted, the vehicle may move abruptly to correct it.
+
+Dead reckoning also needs a beginning. The mode requires good satellites before takeoff. So it helps under a bridge, or on the way into a building, but not in a flight that starts indoors.
+
+And one warning. PX4's own guide calls this mode new, and says it has seen little testing in real flights. So try it first over an open field, where a pilot can take over.
+
+What should stay with you is this. Losing the satellites is not one moment of failure. It is a clock that starts to run, and the sensors on board decide how fast it runs.
