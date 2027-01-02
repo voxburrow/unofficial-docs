@@ -1,7 +1,13 @@
 id = "px4"
 title = "PX4"
+about = "Autopilot software for drones"
 lang = "en"
 skip = "see also|further|example|testing|adding|listing|uorb top|recommend|images|contribut|how do i use|video|test new|plotting|setting the|setting up|sd cards|buzzer|^leds|^parameters|developer resources|ROS 2 User"
+
+[prompt]
+what = "the drone autopilot"
+thing = "drone"
+moment = "a flight"
 
 [source]
 repo = "PX4/PX4-Autopilot"

@@ -2,7 +2,13 @@
  "schema": 1,
  "id": "px4",
  "title": "PX4",
+ "about": "Autopilot software for drones",
  "lang": "en",
+ "prompt": {
+  "what": "the drone autopilot",
+  "thing": "drone",
+  "moment": "a flight"
+ },
  "source": {
   "repo": "PX4/PX4-Autopilot",
   "commit": "217bd04ff354eb02dfa80b042bfdf2d1a2a6ed53",

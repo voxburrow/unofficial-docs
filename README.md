@@ -11,6 +11,8 @@ documentation with [kbbaker](https://github.com/voxburrow/kbbaker).
 
 ## Layout
 
+`index.json` lists all packs for the app; `bake.py --index .` writes it.
+
     category/topic/name/
       recipe.toml   which pages, in what order, from which commit
       words.txt     pronunciations (optional)
