@@ -19,7 +19,7 @@ url = "https://docs.px4.io/main/en/{page}"
 id = "CC-BY-4.0"
 url = "https://creativecommons.org/licenses/by/4.0/"
 credit = "PX4 Guide, PX4 contributors"
-changes = "Split into sections; code, tables, images and links removed; lessons added"
+changes = "Split into sections; code, tables, images and links removed; diagrams described in words; lessons added"
 
 [[parts]]
 title = "Foundations"
